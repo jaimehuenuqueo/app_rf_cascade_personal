@@ -1,0 +1,86 @@
+[
+  {
+    "id": "lib_ant_esm",
+    "name": "Antena Espiral ESM",
+    "pn": "ANT-ESM-01",
+    "type": "Antena",
+    "gain_db": 6.0,
+    "nf_db": 0.0,
+    "op1db_dbm": 50.0,
+    "oip3_dbm": 249.0,
+    "oip2_dbm": 249.0,
+    "opmax_dbm": 249.0
+  },
+  {
+    "id": "lib_cable_rg142",
+    "name": "Cable Coaxial RG-142",
+    "pn": "RG-142",
+    "type": "Cable RF",
+    "gain_db": -2.5,
+    "nf_db": 2.5,
+    "op1db_dbm": 45.0,
+    "oip3_dbm": 249.0,
+    "oip2_dbm": 249.0,
+    "opmax_dbm": 249.0
+  },
+  {
+    "id": "lib_lim_0218",
+    "name": "Diodo Limitador",
+    "pn": "LM-0218",
+    "type": "Diodo Limitador",
+    "gain_db": -1.0,
+    "nf_db": 1.0,
+    "op1db_dbm": 24.0,
+    "oip3_dbm": 249.0,
+    "oip2_dbm": 249.0,
+    "opmax_dbm": 15.0
+  },
+  {
+    "id": "lib_pin_ma4p",
+    "name": "Diodo PIN",
+    "pn": "MA4P7104F",
+    "type": "Diodo PIN",
+    "gain_db": -1.2,
+    "nf_db": 1.2,
+    "op1db_dbm": 33.0,
+    "oip3_dbm": 249.0,
+    "oip2_dbm": 249.0,
+    "opmax_dbm": 249.0
+  },
+  {
+    "id": "lib_lna_wla611",
+    "name": "LNA WLA611",
+    "pn": "WLA611",
+    "type": "LNA",
+    "gain_db": 20.0,
+    "nf_db": 1.8,
+    "op1db_dbm": 18.0,
+    "oip3_dbm": 30.0,
+    "oip2_dbm": 50.0,
+    "opmax_dbm": 20.0
+  },
+  {
+    "id": "lib_dpx_2000",
+    "name": "Diplexer Sub-Bandas",
+    "pn": "DPX-2000",
+    "type": "Diplexer",
+    "gain_db": -1.5,
+    "nf_db": 1.5,
+    "op1db_dbm": 40.0,
+    "oip3_dbm": 249.0,
+    "oip2_dbm": 249.0,
+    "opmax_dbm": 249.0
+  },
+  {
+    "id": "lib_dc_hmc7044",
+    "name": "Módulo Downconverter",
+    "pn": "HMC7044-DC",
+    "type": "Downconverter",
+    "gain_db": 12.0,
+    "nf_db": 6.5,
+    "op1db_dbm": 7.0,
+    "oip3_dbm": 17.0,
+    "oip2_dbm": 37.0,
+    "opmax_dbm": 10.0
+  }
+]
