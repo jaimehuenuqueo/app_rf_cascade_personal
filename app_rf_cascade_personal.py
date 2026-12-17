@@ -1,15 +1,7 @@
 """
-Simulador Personal de Cascada de RF (FER) - Edición con Biblioteca de Componentes
+Simulador Personal de Cascada de RF (FER) - Edición con Biblioteca de Componentes v2.0
 Autor: Jaime Huenuqueo Salazar
-
-Novedades:
-1. Base de datos / Biblioteca de componentes persistente (components_library.json):
-   - Permite crear, editar, eliminar y guardar modelos reales (ej: LNA WLA611).
-   - Permite seleccionar cualquier componente de la biblioteca e insertarlo con 1 clic.
-   - Permite descargar/cargar la biblioteca JSON para respaldo o sincronización con GitHub.
-2. Ancho de Banda RF (B_RF) totalmente independiente de la Frecuencia de Operación (f_calc):
-   - Si B_RF = 850 MHz y f_calc = 3.0 GHz, ambos valores se respetan tal cual sin sobrescribirse.
-3. Mantiene saturación propagada, exportación CSV enriquecida y reporte Excel (.xlsx) con gráficas.
+URL: https://apprfcascadepersonal-nf6niultcavodwtpnr2u7v.streamlit.app/
 """
 
 import io
@@ -32,6 +24,7 @@ st.set_page_config(
     layout="wide",
 )
 
+APP_URL = "https://apprfcascadepersonal-nf6niultcavodwtpnr2u7v.streamlit.app/"
 LIBRARY_FILE = "components_library.json"
 K_BOLTZMANN = 1.380649e-23  # J/K
 
@@ -57,6 +50,41 @@ COMPONENT_TYPES = [
     "Otro Pasivo",
     "Otro Activo",
 ]
+
+GENERIC_TEMPLATES = {
+    "Cable Coaxial RF": {"type": "Cable RF", "pn": "RG-142", "gain_db": -2.5, "nf_db": 2.5, "op1db_dbm": 45.0,
+                         "oip3_dbm": 249.0, "oip2_dbm": 249.0, "opmax_dbm": 249.0},
+    "Atenuador Fijo/Variable": {"type": "Atenuador", "pn": "PE4302", "gain_db": -6.0, "nf_db": 6.0,
+                                "op1db_dbm": 35.0, "oip3_dbm": 249.0, "oip2_dbm": 249.0, "opmax_dbm": 249.0},
+    "Power Divider 1:2": {"type": "Divisor 1:2", "pn": "PE2000", "gain_db": -3.5, "nf_db": 3.5, "op1db_dbm": 40.0,
+                          "oip3_dbm": 249.0, "oip2_dbm": 249.0, "opmax_dbm": 249.0},
+    "Power Divider 1:4": {"type": "Divisor 1:4", "pn": "PE2002", "gain_db": -7.0, "nf_db": 7.0, "op1db_dbm": 40.0,
+                          "oip3_dbm": 249.0, "oip2_dbm": 249.0, "opmax_dbm": 249.0},
+    "Conmutador SPDT": {"type": "Switch SPDT", "pn": "PE42420", "gain_db": -1.2, "nf_db": 1.2, "op1db_dbm": 30.0,
+                        "oip3_dbm": 249.0, "oip2_dbm": 249.0, "opmax_dbm": 249.0},
+    "Conmutador SP3T": {"type": "Switch SP3T", "pn": "HMC245A", "gain_db": -1.6, "nf_db": 1.6, "op1db_dbm": 28.0,
+                        "oip3_dbm": 249.0, "oip2_dbm": 249.0, "opmax_dbm": 249.0},
+    "Conmutador SP4T": {"type": "Switch SP4T", "pn": "PE42441", "gain_db": -2.0, "nf_db": 2.0, "op1db_dbm": 27.0,
+                        "oip3_dbm": 249.0, "oip2_dbm": 249.0, "opmax_dbm": 249.0},
+    "Diplexer (Multiplexor 2 Vías)": {"type": "Diplexer", "pn": "DPX-2000", "gain_db": -1.5, "nf_db": 1.5,
+                                      "op1db_dbm": 40.0, "oip3_dbm": 249.0, "oip2_dbm": 249.0, "opmax_dbm": 249.0},
+    "Triplexer (Multiplexor 3 Vías)": {"type": "Triplexer", "pn": "TPX-3000", "gain_db": -2.2, "nf_db": 2.2,
+                                       "op1db_dbm": 40.0, "oip3_dbm": 249.0, "oip2_dbm": 249.0, "opmax_dbm": 249.0},
+    "Filtro Preselector": {"type": "Filtro", "pn": "BPF-0218", "gain_db": -2.0, "nf_db": 2.0, "op1db_dbm": 35.0,
+                           "oip3_dbm": 249.0, "oip2_dbm": 249.0, "opmax_dbm": 249.0},
+    "Diodo Limitador": {"type": "Diodo Limitador", "pn": "LM-0218", "gain_db": -1.0, "nf_db": 1.0,
+                        "op1db_dbm": 24.0, "oip3_dbm": 249.0, "oip2_dbm": 249.0, "opmax_dbm": 15.0},
+    "Diodo PIN": {"type": "Diodo PIN", "pn": "MA4P7104F", "gain_db": -1.2, "nf_db": 1.2,
+                  "op1db_dbm": 33.0, "oip3_dbm": 249.0, "oip2_dbm": 249.0, "opmax_dbm": 249.0},
+    "Antena ESM (Espiral / Bocina)": {"type": "Antena", "pn": "ANT-ESM-01", "gain_db": 6.0, "nf_db": 0.0,
+                                      "op1db_dbm": 50.0, "oip3_dbm": 249.0, "oip2_dbm": 249.0, "opmax_dbm": 249.0},
+    "Amplificador LNA (GaN/GaAs)": {"type": "LNA", "pn": "CMD283C3", "gain_db": 20.0, "nf_db": 2.2,
+                                    "op1db_dbm": 20.0, "oip3_dbm": 32.0, "oip2_dbm": 52.0, "opmax_dbm": 249.0},
+    "Módulo Downconverter (Activo)": {"type": "Downconverter", "pn": "HMC7044-DC", "gain_db": 12.0, "nf_db": 6.5,
+                                      "op1db_dbm": 7.0, "oip3_dbm": 17.0, "oip2_dbm": 37.0, "opmax_dbm": 10.0},
+    "Módulo UpConverter": {"type": "UpConverter", "pn": "HMC7044-UC", "gain_db": 10.0, "nf_db": 7.0,
+                           "op1db_dbm": 8.0, "oip3_dbm": 18.0, "oip2_dbm": 38.0, "opmax_dbm": 12.0},
+}
 
 PASSIVE_KEYWORDS = [
     "cable", "atenuador", "divisor", "divider", "filtro",
@@ -100,7 +128,6 @@ def load_library_from_disk() -> list:
                     return data
         except Exception:
             pass
-    # Respaldo inicial si aún no existe el archivo JSON
     return [
         {
             "id": "lib_lna_wla611",
@@ -149,7 +176,7 @@ def save_library_to_disk(library: list):
         pass
 
 
-def make_stage_from_lib(item: dict) -> dict:
+def make_stage_from_dict(item: dict) -> dict:
     return {
         "id": str(uuid.uuid4())[:8],
         "name": item["name"],
@@ -236,8 +263,8 @@ def build_excel_report(results_df: pd.DataFrame, op_params: dict, summary: dict)
     ws["A1"] = "Simulador Personal de Cascada de RF - Front-End Receiver (FER)"
     ws["A1"].font = title_font
     ws["A2"] = (
-        f"Evaluación @ f_calc = {op_params['f_calc_ghz']:.2f} GHz | "
-        f"B_RF = {op_params['b_rf_mhz']:,.0f} MHz | "
+        f"Evaluación @ f_calc = {op_params['f_calc_ghz']:.3f} GHz | "
+        f"B_RF = {op_params['b_rf_mhz']:,.1f} MHz | "
         f"T = {op_params['temp_kelvin']:.1f} K | Pin = {op_params['pin_rf_dbm']:.1f} dBm"
     )
     ws["A2"].font = Font(italic=True, color="4A5568", size=10)
@@ -574,7 +601,6 @@ def compute_cascade(stages, b_rf_mhz, b_video_mhz, snr_min_db, pin_rf_dbm, temp_
 
     mds_rf_dbm = kt0_dbm_mhz + 10.0 * np.log10(b_rf_mhz) + total_nf + snr_min_db
 
-    # Protección matemática cuando B_RF < B_v/2
     radicand = max(2.0 * b_rf_mhz * b_video_mhz - (b_video_mhz ** 2), 1e-6)
     term_inside = 2.5 * b_video_mhz + 4.0 * np.sqrt(radicand)
     tss_video_dbm = kt0_dbm_mhz + total_nf + 10.0 * np.log10(max(term_inside, 1e-6))
@@ -678,7 +704,7 @@ def render_block_diagram(stages, is_saturated, f_calc_ghz, b_rf_mhz, temp_kelvin
         'border-radius:8px; padding:10px 14px; min-width:130px; text-align:center;">'
         '<div style="font-size:10px; color:#A0AEC0; font-weight:bold;">DESTINO</div>'
         '<div style="font-size:13px; color:#FFFFFF; font-weight:bold; margin-top:3px;">🎯 Salida FER</div>'
-        f'<div style="font-size:10px; color:#90CDF4;">@{f_calc_ghz:.2f} GHz | B:{b_rf_mhz:,.0f} MHz</div>'
+        f'<div style="font-size:10px; color:#90CDF4;">@{f_calc_ghz:.3f} GHz | B:{b_rf_mhz:,.0f} MHz</div>'
         f'<div style="font-size:10px; color:#CBD5E0;">T = {temp_kelvin:.1f} K</div>'
         '</div>'
         '</div>'
@@ -720,7 +746,7 @@ def init_session_state():
     if "pin_rf_val" not in st.session_state:
         st.session_state["pin_rf_val"] = -40.0
     if "stages" not in st.session_state:
-        st.session_state.stages = [make_stage_from_lib(item) for item in st.session_state.library[:5]]
+        st.session_state.stages = [make_stage_from_dict(item) for item in st.session_state.library[:5]]
 
 
 def main():
@@ -824,44 +850,110 @@ def main():
     )
     st.session_state["pin_rf_val"] = pin_rf_dbm
 
-    # --- SELECCIÓN RÁPIDA DESDE LA BIBLIOTECA ---
+    # --- AÑADIR ETAPA: BIBLIOTECA O PLANTILLA GENÉRICA ---
     st.sidebar.markdown("---")
-    st.sidebar.header("➕ Agregar desde Biblioteca")
-    if st.session_state.library:
-        lib_labels = [
-            f"{item['name']} | PN: {item.get('pn', 'N/A')} ({item['type']})"
-            for item in st.session_state.library
-        ]
-        sel_idx = st.sidebar.selectbox(
-            "Seleccionar componente guardado:",
-            options=list(range(len(lib_labels))),
-            format_func=lambda idx: lib_labels[idx],
-        )
-        sel_comp = st.session_state.library[sel_idx]
-        st.sidebar.caption(
-            f"**G:** {sel_comp['gain_db']:+.2f} dB | **NF:** {sel_comp['nf_db']:.2f} dB | "
-            f"**OP1:** {sel_comp['op1db_dbm']:.1f} dBm | **OIP3:** {sel_comp['oip3_dbm']:.1f} dBm | "
-            f"**OPmax:** {sel_comp['opmax_dbm']:.1f} dBm"
-        )
-        if st.sidebar.button("➕ Insertar en la Cadena", use_container_width=True, type="primary"):
-            st.session_state.stages.append(make_stage_from_lib(sel_comp))
-            st.rerun()
-    else:
-        st.sidebar.info("Tu biblioteca está vacía. Ve a la pestaña '📚 Biblioteca de Componentes' para crear modelos.")
+    st.sidebar.header("➕ Añadir Etapa")
+    add_mode = st.sidebar.radio(
+        "Origen de la componente:",
+        options=["📚 Desde Biblioteca", "🛠️ Genérica / Configurar"],
+        horizontal=False,
+    )
 
-    # QR (actualiza con tu nueva URL de Streamlit Cloud)
+    if add_mode == "📚 Desde Biblioteca":
+        if st.session_state.library:
+            lib_labels = [
+                f"{item['name']} | PN: {item.get('pn', 'N/A')} ({item['type']})"
+                for item in st.session_state.library
+            ]
+            sel_idx = st.sidebar.selectbox(
+                "Seleccionar componente guardada:",
+                options=list(range(len(lib_labels))),
+                format_func=lambda idx: lib_labels[idx],
+            )
+            sel_comp = st.session_state.library[sel_idx]
+            st.sidebar.caption(
+                f"**G:** {sel_comp['gain_db']:+.2f} dB | **NF:** {sel_comp['nf_db']:.2f} dB | "
+                f"**OP1:** {sel_comp['op1db_dbm']:.1f} dBm | **OIP3:** {sel_comp['oip3_dbm']:.1f} dBm | "
+                f"**OPmax:** {sel_comp['opmax_dbm']:.1f} dBm"
+            )
+            if st.sidebar.button("➕ Insertar en la Cadena", use_container_width=True, type="primary"):
+                st.session_state.stages.append(make_stage_from_dict(sel_comp))
+                st.rerun()
+        else:
+            st.sidebar.info("La biblioteca está vacía. Usa 'Genérica / Configurar' para crear y guardar.")
+    else:
+        sel_template = st.sidebar.selectbox("Plantilla Genérica:", list(GENERIC_TEMPLATES.keys()))
+        t_vals = GENERIC_TEMPLATES[sel_template]
+        is_tmpl_passive = is_passive_component(t_vals["type"], sel_template)
+
+        c_name = st.sidebar.text_input("Nombre de la Etapa:", value=sel_template, key=f"add_name_{sel_template}")
+        c_pn = st.sidebar.text_input("Part Number (PN):", value=t_vals.get("pn", "N/A"), key=f"add_pn_{sel_template}")
+        c_type = t_vals["type"]
+
+        if is_tmpl_passive:
+            st.sidebar.caption("ℹ️ *Pasivo: G <= 0 dB. La NF se autocalcula como |G|.*")
+            raw_gain = st.sidebar.number_input(
+                "Pérdida / Ganancia G (dB):",
+                value=float(t_vals["gain_db"]),
+                max_value=0.0,
+                step=0.5,
+                key=f"add_g_pas_{sel_template}",
+            )
+            c_gain = -abs(float(raw_gain)) if float(raw_gain) > 0 else float(raw_gain)
+            c_nf = abs(c_gain)
+            st.sidebar.number_input(
+                "Figura de Ruido NF (dB):",
+                value=float(c_nf),
+                disabled=True,
+                key=f"add_nf_pas_{sel_template}_{c_nf}",
+            )
+        else:
+            c_gain = float(st.sidebar.number_input(
+                "Ganancia G (dB):", value=float(t_vals["gain_db"]), step=0.5, key=f"add_g_act_{sel_template}"
+            ))
+            c_nf = float(st.sidebar.number_input(
+                "Figura de Ruido NF (dB):", value=float(t_vals["nf_db"]), min_value=0.0, step=0.1, key=f"add_nf_act_{sel_template}"
+            ))
+
+        c_op1 = float(st.sidebar.number_input("OP1dB Salida (dBm):", value=float(t_vals["op1db_dbm"]), step=1.0, key=f"add_op1_{sel_template}"))
+        c_oip3 = float(st.sidebar.number_input("OIP3 Salida (dBm):", value=float(t_vals["oip3_dbm"]), step=1.0, key=f"add_oip3_{sel_template}"))
+        c_oip2 = float(st.sidebar.number_input("OIP2 Salida (dBm):", value=float(t_vals["oip2_dbm"]), step=1.0, key=f"add_oip2_{sel_template}"))
+        c_opmax = float(st.sidebar.number_input("OPmax Límite (dBm):", value=float(t_vals["opmax_dbm"]), step=1.0, key=f"add_opmax_{sel_template}"))
+
+        new_comp_payload = {
+            "name": c_name.strip() if c_name.strip() else sel_template,
+            "pn": c_pn.strip() if c_pn.strip() else "N/A",
+            "type": c_type,
+            "gain_db": c_gain,
+            "nf_db": c_nf,
+            "op1db_dbm": c_op1,
+            "oip3_dbm": c_oip3,
+            "oip2_dbm": c_oip2,
+            "opmax_dbm": c_opmax,
+        }
+
+        if st.sidebar.button("➕ Insertar en Cadena", use_container_width=True):
+            st.session_state.stages.append(make_stage_from_dict(new_comp_payload))
+            st.rerun()
+
+        if st.sidebar.button("💾 Guardar en Biblioteca e Insertar", use_container_width=True, type="primary"):
+            lib_item = dict(new_comp_payload)
+            lib_item["id"] = f"lib_{str(uuid.uuid4())[:8]}"
+            st.session_state.library.append(lib_item)
+            save_library_to_disk(st.session_state.library)
+            st.session_state.stages.append(make_stage_from_dict(lib_item))
+            st.sidebar.success(f"✅ Guardada '{lib_item['name']}' en Biblioteca.")
+            st.rerun()
+
+    # QR con la URL fija de la app
     st.sidebar.markdown("---")
     st.sidebar.subheader("📱 Acceso Móvil / QR")
-    app_url = st.sidebar.text_input(
-        "URL de esta app:",
-        value="https://TU-NUEVA-URL.streamlit.app/",
-        label_visibility="collapsed",
-    )
     try:
-        qr_buf = generate_qr_code_bytes(app_url)
-        st.sidebar.image(qr_buf, caption="QR de tu versión personal", use_container_width=True)
+        qr_buf = generate_qr_code_bytes(APP_URL)
+        st.sidebar.image(qr_buf, caption="Escanea para abrir esta versión", use_container_width=True)
+        st.sidebar.markdown(f"[🔗 Enlace Directo]({APP_URL})")
     except Exception:
-        pass
+        st.sidebar.markdown(f"**URL:** {APP_URL}")
 
     # --- PESTAÑAS PRINCIPALES ---
     tab_sim, tab_lib = st.tabs(["📡 Simulador de Cascada", "📚 Biblioteca de Componentes (Base de Datos)"])
@@ -869,8 +961,8 @@ def main():
     with tab_lib:
         st.subheader("📚 Gestión de Biblioteca de Componentes RF")
         st.caption(
-            "Crea, edita o elimina modelos reales (por ejemplo, **LNA WLA611**). "
-            "Los cambios se guardan en `components_library.json` y se pueden descargar/subir para sincronizar con GitHub."
+            "Crea, edita o elimina modelos guardados. Recuerda descargar `components_library.json` "
+            "si deseas respaldarlo o subirlo a GitHub para que los cambios sean permanentes en la nube."
         )
 
         col_io1, col_io2 = st.columns(2)
@@ -899,7 +991,72 @@ def main():
                     st.error(f"Error al leer JSON: {e}")
 
         st.markdown("---")
-        st.markdown("### ➕ Guardar Nuevo Componente en la Biblioteca")
+        st.markdown("### 📋 Componentes Almacenados")
+        if st.session_state.library:
+            df_lib = pd.DataFrame(st.session_state.library).drop(columns=["id"], errors="ignore")
+            st.dataframe(df_lib, use_container_width=True)
+
+            st.markdown("---")
+            st.markdown("### ✏️ Editar o Eliminar Componente Existente")
+            edit_idx = st.selectbox(
+                "Selecciona el componente a editar o eliminar:",
+                options=list(range(len(st.session_state.library))),
+                format_func=lambda idx: f"{st.session_state.library[idx]['name']} | PN: {st.session_state.library[idx].get('pn', 'N/A')} ({st.session_state.library[idx]['type']})",
+                key="edit_lib_sel",
+            )
+            sel_item = st.session_state.library[edit_idx]
+            sel_id = sel_item.get("id", f"idx_{edit_idx}")
+            type_idx = COMPONENT_TYPES.index(sel_item["type"]) if sel_item["type"] in COMPONENT_TYPES else 0
+
+            with st.form(f"form_edit_comp_{sel_id}"):
+                ec1, ec2, ec3 = st.columns(3)
+                e_name = ec1.text_input("Nombre:", value=sel_item["name"])
+                e_pn = ec2.text_input("Part Number (PN):", value=sel_item.get("pn", "N/A"))
+                e_type = ec3.selectbox("Tipo:", options=COMPONENT_TYPES, index=type_idx)
+
+                ep1, ep2, ep3, ep4, ep5, ep6 = st.columns(6)
+                e_gain = ep1.number_input("G (dB):", value=float(sel_item["gain_db"]), step=0.5)
+                e_nf = ep2.number_input("NF (dB):", value=float(sel_item["nf_db"]), min_value=0.0, step=0.1)
+                e_op1 = ep3.number_input("OP1dB (dBm):", value=float(sel_item.get("op1db_dbm", 30.0)), step=1.0)
+                e_oip3 = ep4.number_input("OIP3 (dBm):", value=float(sel_item.get("oip3_dbm", 249.0)), step=1.0)
+                e_oip2 = ep5.number_input("OIP2 (dBm):", value=float(sel_item.get("oip2_dbm", 249.0)), step=1.0)
+                e_opmax = ep6.number_input("OPmax (dBm):", value=float(sel_item.get("opmax_dbm", 249.0)), step=1.0)
+
+                b_col1, b_col2 = st.columns(2)
+                save_edit = b_col1.form_submit_button("💾 Guardar Cambios en Componente", type="primary", use_container_width=True)
+                delete_item = b_col2.form_submit_button("🗑️ Eliminar Componente", use_container_width=True)
+
+                if save_edit:
+                    fg, fnf = float(e_gain), float(e_nf)
+                    if is_passive_component(e_type, e_name):
+                        fg = -abs(fg)
+                        fnf = abs(fg)
+                    st.session_state.library[edit_idx] = {
+                        "id": sel_id,
+                        "name": e_name.strip() if e_name.strip() else sel_item["name"],
+                        "pn": e_pn.strip() if e_pn.strip() else "N/A",
+                        "type": e_type,
+                        "gain_db": fg,
+                        "nf_db": fnf,
+                        "op1db_dbm": float(e_op1),
+                        "oip3_dbm": float(e_oip3),
+                        "oip2_dbm": float(e_oip2),
+                        "opmax_dbm": float(e_opmax),
+                    }
+                    save_library_to_disk(st.session_state.library)
+                    st.success(f"✅ '{e_name}' actualizada correctamente.")
+                    st.rerun()
+
+                if delete_item:
+                    removed = st.session_state.library.pop(edit_idx)
+                    save_library_to_disk(st.session_state.library)
+                    st.warning(f"🗑️ Eliminado: {removed['name']}")
+                    st.rerun()
+        else:
+            st.info("No hay componentes en la biblioteca.")
+
+        st.markdown("---")
+        st.markdown("### ➕ Crear Nuevo Componente en la Biblioteca")
         with st.form("form_new_component", clear_on_submit=True):
             fc1, fc2, fc3 = st.columns(3)
             new_name = fc1.text_input("Nombre del Componente:", placeholder="Ej: LNA WLA611")
@@ -914,23 +1071,21 @@ def main():
             new_oip2 = fp5.number_input("OIP2 (dBm):", value=50.0, step=1.0)
             new_opmax = fp6.number_input("OPmax (dBm):", value=249.0, step=1.0)
 
-            submitted = st.form_submit_button("💾 Guardar en Biblioteca", type="primary")
-            if submitted:
+            if st.form_submit_button("💾 Guardar en Biblioteca", type="primary"):
                 if not new_name.strip():
                     st.error("Debes ingresar un nombre para el componente.")
                 else:
-                    final_g = float(new_gain)
-                    final_nf = float(new_nf)
+                    fg, fnf = float(new_gain), float(new_nf)
                     if is_passive_component(new_type, new_name):
-                        final_g = -abs(final_g)
-                        final_nf = abs(final_g)
+                        fg = -abs(fg)
+                        fnf = abs(fg)
                     new_item = {
                         "id": f"lib_{str(uuid.uuid4())[:8]}",
                         "name": new_name.strip(),
                         "pn": new_pn.strip() if new_pn.strip() else "N/A",
                         "type": new_type,
-                        "gain_db": final_g,
-                        "nf_db": final_nf,
+                        "gain_db": fg,
+                        "nf_db": fnf,
                         "op1db_dbm": float(new_op1),
                         "oip3_dbm": float(new_oip3),
                         "oip2_dbm": float(new_oip2),
@@ -938,30 +1093,7 @@ def main():
                     }
                     st.session_state.library.append(new_item)
                     save_library_to_disk(st.session_state.library)
-                    st.success(f"✅ **{new_item['name']}** guardado en la biblioteca y listo para usar.")
-                    st.rerun()
-
-        st.markdown("---")
-        st.markdown("### 📋 Componentes Almacenados")
-        if st.session_state.library:
-            df_lib = pd.DataFrame(st.session_state.library).drop(columns=["id"], errors="ignore")
-            st.dataframe(df_lib, use_container_width=True)
-
-            col_del1, col_del2 = st.columns([3, 1])
-            with col_del1:
-                del_idx = st.selectbox(
-                    "Selecciona un componente para eliminar de la biblioteca:",
-                    options=list(range(len(st.session_state.library))),
-                    format_func=lambda idx: f"{st.session_state.library[idx]['name']} ({st.session_state.library[idx].get('pn', 'N/A')})",
-                    key="del_lib_sel",
-                )
-            with col_del2:
-                st.write("")
-                st.write("")
-                if st.button("🗑️ Eliminar Modelo", use_container_width=True):
-                    removed = st.session_state.library.pop(del_idx)
-                    save_library_to_disk(st.session_state.library)
-                    st.warning(f"Eliminado: {removed['name']}")
+                    st.success(f"✅ **{new_item['name']}** guardado en la biblioteca.")
                     st.rerun()
 
     with tab_sim:
