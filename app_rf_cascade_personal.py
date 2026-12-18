@@ -1,7 +1,13 @@
 """
-Simulador Personal de Cascada de RF (FER) - Edición con Biblioteca de Componentes v2.0
+Simulador Personal de Cascada de RF (FER) - Versión 3.0
 Autor: Jaime Huenuqueo Salazar
 URL: https://apprfcascadepersonal-nf6niultcavodwtpnr2u7v.streamlit.app/
+
+Novedades v3.0:
+1. Parámetros dependientes de la frecuencia por componente (freq_table editable, CSV/XLSX/Touchstone S2P).
+2. Interpolación lineal entre puntos vecinos, detección visual de estado (Exacto / Interpolado / Constante / Fuera de rango) sin extrapolación.
+3. Selector de frecuencia sincronizable en Diagrama Esquemático, Métricas Clave y Gráfica de Cascada.
+4. Nueva pestaña "Respuesta en Frecuencia" multi-métrica y multi-etapa con exportación CSV y PNG.
 """
 
 import io
@@ -19,7 +25,7 @@ from openpyxl.chart import LineChart, Reference
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 
 st.set_page_config(
-    page_title="Simulador FER Personal - Biblioteca RF",
+    page_title="Simulador FER Personal v3.0 - Respuesta en Frecuencia",
     page_icon="📡",
     layout="wide",
 )
@@ -92,6 +98,8 @@ PASSIVE_KEYWORDS = [
     "diodo limitador", "diodo pin", "limitador", "acoplador", "otro pasivo",
 ]
 
+FREQ_COLS = ["freq_ghz", "gain_db", "nf_db", "op1db_dbm", "oip3_dbm", "oip2_dbm", "opmax_dbm"]
+
 
 def is_passive_component(comp_type: str, comp_name: str = "") -> bool:
     target = f"{comp_type} {comp_name}".lower()
@@ -119,51 +127,306 @@ def compute_noise_power_density_dbm_mhz(temp_kelvin):
     return 10.0 * np.log10(np.maximum(p_noise_mw_per_hz, 1e-30)) + 60.0
 
 
+def normalize_freq_table(item: dict) -> list:
+    """Devuelve siempre una lista ordenada de diccionarios de frecuencia (compatible con formato antiguo escalar)."""
+    raw_table = item.get("freq_table")
+    is_pas = is_passive_component(item.get("type", ""), item.get("name", ""))
+    if isinstance(raw_table, list) and len(raw_table) > 0:
+        cleaned = []
+        for r in raw_table:
+            try:
+                f = float(r.get("freq_ghz", 3.0))
+                g = float(r.get("gain_db", item.get("gain_db", 0.0)))
+                if is_pas and g > 0:
+                    g = -abs(g)
+                nf = abs(g) if is_pas else float(r.get("nf_db", item.get("nf_db", 0.0)))
+                cleaned.append({
+                    "freq_ghz": round(f, 6),
+                    "gain_db": round(g, 4),
+                    "nf_db": round(max(nf, 0.0), 4),
+                    "op1db_dbm": round(float(r.get("op1db_dbm", item.get("op1db_dbm", 30.0))), 4),
+                    "oip3_dbm": round(float(r.get("oip3_dbm", item.get("oip3_dbm", 249.0))), 4),
+                    "oip2_dbm": round(float(r.get("oip2_dbm", item.get("oip2_dbm", 249.0))), 4),
+                    "opmax_dbm": round(float(r.get("opmax_dbm", item.get("opmax_dbm", 249.0))), 4),
+                })
+            except Exception:
+                continue
+        if cleaned:
+            cleaned.sort(key=lambda x: x["freq_ghz"])
+            return cleaned
+
+    g = float(item.get("gain_db", 0.0))
+    if is_pas and g > 0:
+        g = -abs(g)
+    nf = abs(g) if is_pas else float(item.get("nf_db", 0.0))
+    return [{
+        "freq_ghz": 3.0,
+        "gain_db": round(g, 4),
+        "nf_db": round(max(nf, 0.0), 4),
+        "op1db_dbm": round(float(item.get("op1db_dbm", 30.0)), 4),
+        "oip3_dbm": round(float(item.get("oip3_dbm", 249.0)), 4),
+        "oip2_dbm": round(float(item.get("oip2_dbm", 249.0)), 4),
+        "opmax_dbm": round(float(item.get("opmax_dbm", 249.0)), 4),
+    }]
+
+
+def evaluate_component_at_freq(comp: dict, freq_ghz: float) -> dict:
+    """Evalúa un componente en freq_ghz usando interpolación lineal sin extrapolación."""
+    table = normalize_freq_table(comp)
+    is_pas = is_passive_component(comp.get("type", ""), comp.get("name", ""))
+
+    if len(table) == 1:
+        row = table[0]
+        g = -abs(row["gain_db"]) if is_pas and row["gain_db"] > 0 else row["gain_db"]
+        nf = abs(g) if is_pas else row["nf_db"]
+        return {
+            "gain_db": g, "nf_db": nf,
+            "op1db_dbm": row["op1db_dbm"], "oip3_dbm": row["oip3_dbm"],
+            "oip2_dbm": row["oip2_dbm"], "opmax_dbm": row["opmax_dbm"],
+            "interp_status": "Constante",
+            "f_min": row["freq_ghz"], "f_max": row["freq_ghz"],
+        }
+
+    freqs = np.array([r["freq_ghz"] for r in table], dtype=float)
+    f_min, f_max = float(freqs[0]), float(freqs[-1])
+
+    # Exact match
+    exact_idx = np.where(np.isclose(freqs, freq_ghz, rtol=0.0, atol=1e-4))[0]
+    if len(exact_idx) > 0:
+        row = table[int(exact_idx[0])]
+        g = -abs(row["gain_db"]) if is_pas and row["gain_db"] > 0 else row["gain_db"]
+        nf = abs(g) if is_pas else row["nf_db"]
+        return {
+            "gain_db": g, "nf_db": nf,
+            "op1db_dbm": row["op1db_dbm"], "oip3_dbm": row["oip3_dbm"],
+            "oip2_dbm": row["oip2_dbm"], "opmax_dbm": row["opmax_dbm"],
+            "interp_status": "Exacto",
+            "f_min": f_min, "f_max": f_max,
+        }
+
+    # Out of range — NO extrapolation (clamped to nearest boundary with warning status)
+    if freq_ghz < f_min:
+        row = table[0]
+        g = -abs(row["gain_db"]) if is_pas and row["gain_db"] > 0 else row["gain_db"]
+        nf = abs(g) if is_pas else row["nf_db"]
+        return {
+            "gain_db": g, "nf_db": nf,
+            "op1db_dbm": row["op1db_dbm"], "oip3_dbm": row["oip3_dbm"],
+            "oip2_dbm": row["oip2_dbm"], "opmax_dbm": row["opmax_dbm"],
+            "interp_status": "Fuera de rango (bajo)",
+            "f_min": f_min, "f_max": f_max,
+        }
+    if freq_ghz > f_max:
+        row = table[-1]
+        g = -abs(row["gain_db"]) if is_pas and row["gain_db"] > 0 else row["gain_db"]
+        nf = abs(g) if is_pas else row["nf_db"]
+        return {
+            "gain_db": g, "nf_db": nf,
+            "op1db_dbm": row["op1db_dbm"], "oip3_dbm": row["oip3_dbm"],
+            "oip2_dbm": row["oip2_dbm"], "opmax_dbm": row["opmax_dbm"],
+            "interp_status": "Fuera de rango (alto)",
+            "f_min": f_min, "f_max": f_max,
+        }
+
+    # Linear interpolation between neighboring points
+    def interp(col):
+        vals = np.array([r[col] for r in table], dtype=float)
+        return float(np.interp(freq_ghz, freqs, vals))
+
+    g = interp("gain_db")
+    if is_pas and g > 0:
+        g = -abs(g)
+    nf = abs(g) if is_pas else interp("nf_db")
+    return {
+        "gain_db": round(g, 4),
+        "nf_db": round(max(nf, 0.0), 4),
+        "op1db_dbm": round(interp("op1db_dbm"), 4),
+        "oip3_dbm": round(interp("oip3_dbm"), 4),
+        "oip2_dbm": round(interp("oip2_dbm"), 4),
+        "opmax_dbm": round(interp("opmax_dbm"), 4),
+        "interp_status": "Interpolado",
+        "f_min": f_min, "f_max": f_max,
+    }
+
+
+def collect_chain_frequencies(stages: list) -> list:
+    freq_set = set()
+    for s in stages:
+        for r in normalize_freq_table(s):
+            freq_set.add(round(float(r["freq_ghz"]), 4))
+    return sorted(freq_set) if freq_set else [3.0]
+
+
+def parse_s2p_file(raw_bytes: bytes, comp_type: str, comp_name: str, defaults: dict) -> list:
+    """Parser ligero de archivos Touchstone .s2p (soporta DB, MA, RI y unidades Hz/kHz/MHz/GHz)."""
+    text = raw_bytes.decode("utf-8", errors="replace")
+    freq_unit = "ghz"
+    fmt = "db"
+    rows = []
+
+    for line in text.splitlines():
+        s = line.strip()
+        if not s or s.startswith("!"):
+            continue
+        if s.startswith("#"):
+            tokens = s[1:].lower().split()
+            for t in tokens:
+                if t in ("hz", "khz", "mhz", "ghz"):
+                    freq_unit = t
+                elif t in ("db", "ma", "ri"):
+                    fmt = t
+            continue
+        parts = s.split()
+        if len(parts) < 9:
+            continue
+        try:
+            f_val = float(parts[0])
+            s21_a, s21_b = float(parts[3]), float(parts[4])
+        except ValueError:
+            continue
+
+        scale = {"hz": 1e-9, "khz": 1e-6, "mhz": 1e-3, "ghz": 1.0}[freq_unit]
+        f_ghz = f_val * scale
+
+        if fmt == "db":
+            gain_db = s21_a
+        elif fmt == "ma":
+            gain_db = 20.0 * np.log10(max(s21_a, 1e-20))
+        else:  # ri
+            mag = np.sqrt(s21_a ** 2 + s21_b ** 2)
+            gain_db = 20.0 * np.log10(max(mag, 1e-20))
+
+        is_pas = is_passive_component(comp_type, comp_name)
+        if is_pas and gain_db > 0:
+            gain_db = -abs(gain_db)
+        nf_db = abs(gain_db) if is_pas else float(defaults.get("nf_db", 2.0))
+
+        rows.append({
+            "freq_ghz": round(f_ghz, 6),
+            "gain_db": round(gain_db, 4),
+            "nf_db": round(max(nf_db, 0.0), 4),
+            "op1db_dbm": float(defaults.get("op1db_dbm", 45.0)),
+            "oip3_dbm": float(defaults.get("oip3_dbm", 249.0)),
+            "oip2_dbm": float(defaults.get("oip2_dbm", 249.0)),
+            "opmax_dbm": float(defaults.get("opmax_dbm", 249.0)),
+        })
+
+    rows.sort(key=lambda x: x["freq_ghz"])
+    return rows
+
+
+def parse_freq_table_upload(uploaded_file, comp_type: str, comp_name: str, defaults: dict) -> list:
+    name = uploaded_file.name.lower()
+    raw = uploaded_file.getvalue()
+    if name.endswith(".s2p"):
+        rows = parse_s2p_file(raw, comp_type, comp_name, defaults)
+        if not rows:
+            raise ValueError("No se encontraron puntos válidos en el archivo .s2p")
+        return rows
+
+    if name.endswith((".xlsx", ".xls")):
+        df = pd.read_excel(io.BytesIO(raw))
+    else:
+        text = raw.decode("utf-8-sig", errors="replace")
+        first = text.splitlines()[0] if text.splitlines() else ""
+        sep = ";" if first.count(";") >= first.count(",") else ","
+        dec = "," if sep == ";" else "."
+        df = pd.read_csv(io.StringIO(text), sep=sep, decimal=dec)
+
+    col_map = {c.strip().lower(): c for c in df.columns}
+    def get_col(candidates):
+        for cand in candidates:
+            if cand in col_map:
+                return col_map[cand]
+        return None
+
+    c_f = get_col(["freq_ghz", "frecuencia (ghz)", "frecuencia", "freq", "ghz"])
+    c_g = get_col(["gain_db", "g [db]", "g (db)", "ganancia", "gain", "perdida", "s21"])
+    c_nf = get_col(["nf_db", "nf [db]", "nf (db)", "nf", "figura de ruido"])
+    c_op1 = get_col(["op1db_dbm", "op1db", "op1 [dbm]", "op1", "p1db"])
+    c_oip3 = get_col(["oip3_dbm", "oip3 [dbm]", "oip3", "ip3"])
+    c_oip2 = get_col(["oip2_dbm", "oip2 [dbm]", "oip2", "ip2"])
+    c_opmax = get_col(["opmax_dbm", "opmax [dbm]", "opmax", "psat"])
+
+    if not c_f or not c_g:
+        raise ValueError("El archivo debe tener al menos columnas de frecuencia ('freq_ghz') y ganancia ('gain_db').")
+
+    is_pas = is_passive_component(comp_type, comp_name)
+    rows = []
+    for _, r in df.iterrows():
+        try:
+            f = float(r[c_f])
+            g = float(r[c_g])
+            if is_pas and g > 0:
+                g = -abs(g)
+            nf = abs(g) if is_pas else (float(r[c_nf]) if c_nf and pd.notna(r[c_nf]) else float(defaults.get("nf_db", 2.0)))
+            rows.append({
+                "freq_ghz": round(f, 6),
+                "gain_db": round(g, 4),
+                "nf_db": round(max(nf, 0.0), 4),
+                "op1db_dbm": float(r[c_op1]) if c_op1 and pd.notna(r[c_op1]) else float(defaults.get("op1db_dbm", 30.0)),
+                "oip3_dbm": float(r[c_oip3]) if c_oip3 and pd.notna(r[c_oip3]) else float(defaults.get("oip3_dbm", 249.0)),
+                "oip2_dbm": float(r[c_oip2]) if c_oip2 and pd.notna(r[c_oip2]) else float(defaults.get("oip2_dbm", 249.0)),
+                "opmax_dbm": float(r[c_opmax]) if c_opmax and pd.notna(r[c_opmax]) else float(defaults.get("opmax_dbm", 249.0)),
+            })
+        except Exception:
+            continue
+
+    if not rows:
+        raise ValueError("No se pudieron leer filas numéricas válidas.")
+    rows.sort(key=lambda x: x["freq_ghz"])
+    return rows
+
+
 def load_library_from_disk() -> list:
     if os.path.exists(LIBRARY_FILE):
         try:
             with open(LIBRARY_FILE, "r", encoding="utf-8") as f:
                 data = json.load(f)
                 if isinstance(data, list) and len(data) > 0:
+                    for item in data:
+                        item["freq_table"] = normalize_freq_table(item)
                     return data
         except Exception:
             pass
     return [
         {
-            "id": "lib_lna_wla611",
-            "name": "LNA WLA611",
-            "pn": "WLA611",
-            "type": "LNA",
-            "gain_db": 20.0,
-            "nf_db": 1.8,
-            "op1db_dbm": 18.0,
-            "oip3_dbm": 30.0,
-            "oip2_dbm": 50.0,
-            "opmax_dbm": 20.0,
+            "id": "lib_ant_esm", "name": "Antena Espiral ESM", "pn": "ANT-ESM-01", "type": "Antena",
+            "gain_db": 6.0, "nf_db": 0.0, "op1db_dbm": 50.0, "oip3_dbm": 249.0, "oip2_dbm": 249.0, "opmax_dbm": 249.0,
+            "freq_table": [
+                {"freq_ghz": 2.0, "gain_db": 4.5, "nf_db": 0.0, "op1db_dbm": 50.0, "oip3_dbm": 249.0, "oip2_dbm": 249.0, "opmax_dbm": 249.0},
+                {"freq_ghz": 6.0, "gain_db": 6.0, "nf_db": 0.0, "op1db_dbm": 50.0, "oip3_dbm": 249.0, "oip2_dbm": 249.0, "opmax_dbm": 249.0},
+                {"freq_ghz": 12.0, "gain_db": 6.5, "nf_db": 0.0, "op1db_dbm": 50.0, "oip3_dbm": 249.0, "oip2_dbm": 249.0, "opmax_dbm": 249.0},
+                {"freq_ghz": 18.0, "gain_db": 5.5, "nf_db": 0.0, "op1db_dbm": 50.0, "oip3_dbm": 249.0, "oip2_dbm": 249.0, "opmax_dbm": 249.0},
+            ],
         },
         {
-            "id": "lib_ant_esm",
-            "name": "Antena Espiral ESM",
-            "pn": "ANT-ESM-01",
-            "type": "Antena",
-            "gain_db": 6.0,
-            "nf_db": 0.0,
-            "op1db_dbm": 50.0,
-            "oip3_dbm": 249.0,
-            "oip2_dbm": 249.0,
-            "opmax_dbm": 249.0,
+            "id": "lib_cable_iw2801", "name": "Cable RF IW2801", "pn": "IW2801", "type": "Cable RF",
+            "gain_db": -1.5, "nf_db": 1.5, "op1db_dbm": 45.0, "oip3_dbm": 249.0, "oip2_dbm": 249.0, "opmax_dbm": 249.0,
+            "freq_table": [
+                {"freq_ghz": 2.0, "gain_db": -0.8, "nf_db": 0.8, "op1db_dbm": 45.0, "oip3_dbm": 249.0, "oip2_dbm": 249.0, "opmax_dbm": 249.0},
+                {"freq_ghz": 6.0, "gain_db": -1.5, "nf_db": 1.5, "op1db_dbm": 45.0, "oip3_dbm": 249.0, "oip2_dbm": 249.0, "opmax_dbm": 249.0},
+                {"freq_ghz": 12.0, "gain_db": -2.3, "nf_db": 2.3, "op1db_dbm": 45.0, "oip3_dbm": 249.0, "oip2_dbm": 249.0, "opmax_dbm": 249.0},
+                {"freq_ghz": 18.0, "gain_db": -3.1, "nf_db": 3.1, "op1db_dbm": 45.0, "oip3_dbm": 249.0, "oip2_dbm": 249.0, "opmax_dbm": 249.0},
+            ],
         },
         {
-            "id": "lib_lim_0218",
-            "name": "Diodo Limitador",
-            "pn": "LM-0218",
-            "type": "Diodo Limitador",
-            "gain_db": -1.0,
-            "nf_db": 1.0,
-            "op1db_dbm": 24.0,
-            "oip3_dbm": 249.0,
-            "oip2_dbm": 249.0,
-            "opmax_dbm": 15.0,
+            "id": "lib_lim_0218", "name": "Diodo Limitador", "pn": "LM-0218", "type": "Diodo Limitador",
+            "gain_db": -1.0, "nf_db": 1.0, "op1db_dbm": 24.0, "oip3_dbm": 249.0, "oip2_dbm": 249.0, "opmax_dbm": 15.0,
+            "freq_table": [
+                {"freq_ghz": 2.0, "gain_db": -0.7, "nf_db": 0.7, "op1db_dbm": 24.0, "oip3_dbm": 249.0, "oip2_dbm": 249.0, "opmax_dbm": 15.0},
+                {"freq_ghz": 18.0, "gain_db": -1.4, "nf_db": 1.4, "op1db_dbm": 24.0, "oip3_dbm": 249.0, "oip2_dbm": 249.0, "opmax_dbm": 15.0},
+            ],
+        },
+        {
+            "id": "lib_lna_wla611", "name": "LNA WLA611", "pn": "WLA611", "type": "LNA",
+            "gain_db": 20.0, "nf_db": 1.8, "op1db_dbm": 18.0, "oip3_dbm": 30.0, "oip2_dbm": 50.0, "opmax_dbm": 20.0,
+            "freq_table": [
+                {"freq_ghz": 2.0, "gain_db": 21.5, "nf_db": 1.5, "op1db_dbm": 19.0, "oip3_dbm": 31.0, "oip2_dbm": 51.0, "opmax_dbm": 21.0},
+                {"freq_ghz": 6.0, "gain_db": 20.2, "nf_db": 1.8, "op1db_dbm": 18.0, "oip3_dbm": 30.0, "oip2_dbm": 50.0, "opmax_dbm": 20.0},
+                {"freq_ghz": 12.0, "gain_db": 18.5, "nf_db": 2.2, "op1db_dbm": 17.0, "oip3_dbm": 29.0, "oip2_dbm": 49.0, "opmax_dbm": 19.0},
+                {"freq_ghz": 18.0, "gain_db": 16.8, "nf_db": 2.7, "op1db_dbm": 15.5, "oip3_dbm": 27.5, "oip2_dbm": 47.5, "opmax_dbm": 18.0},
+            ],
         },
     ]
 
@@ -177,27 +440,25 @@ def save_library_to_disk(library: list):
 
 
 def make_stage_from_dict(item: dict) -> dict:
+    ft = normalize_freq_table(item)
+    first = ft[0]
     return {
         "id": str(uuid.uuid4())[:8],
         "name": item["name"],
         "pn": item.get("pn", "N/A"),
         "type": item["type"],
-        "gain_db": float(item["gain_db"]),
-        "nf_db": float(item["nf_db"]),
-        "op1db_dbm": float(item.get("op1db_dbm", 30.0)),
-        "oip3_dbm": float(item.get("oip3_dbm", 249.0)),
-        "oip2_dbm": float(item.get("oip2_dbm", 249.0)),
-        "opmax_dbm": float(item.get("opmax_dbm", 249.0)),
+        "gain_db": float(first["gain_db"]),
+        "nf_db": float(first["nf_db"]),
+        "op1db_dbm": float(first["op1db_dbm"]),
+        "oip3_dbm": float(first["oip3_dbm"]),
+        "oip2_dbm": float(first["oip2_dbm"]),
+        "opmax_dbm": float(first["opmax_dbm"]),
+        "freq_table": [dict(r) for r in ft],
     }
 
 
 def generate_qr_code_bytes(url: str):
-    qr = qrcode.QRCode(
-        version=1,
-        error_correction=qrcode.constants.ERROR_CORRECT_M,
-        box_size=8,
-        border=2,
-    )
+    qr = qrcode.QRCode(version=1, error_correction=qrcode.constants.ERROR_CORRECT_M, box_size=8, border=2)
     qr.add_data(url)
     qr.make(fit=True)
     img = qr.make_image(fill_color="#1A365D", back_color="#FFFFFF").convert("RGB")
@@ -205,277 +466,6 @@ def generate_qr_code_bytes(url: str):
     img.save(buf, format="PNG")
     buf.seek(0)
     return buf
-
-
-def build_enriched_csv(results_df: pd.DataFrame, op_params: dict, summary: dict) -> bytes:
-    buf = io.StringIO()
-    results_df.to_csv(buf, index=False, sep=";", decimal=",")
-    buf.write("\n")
-
-    df_params = pd.DataFrame([
-        {"Parámetro de Operación": "Ancho de Banda RF (B_RF) [MHz]", "Valor": op_params["b_rf_mhz"]},
-        {"Parámetro de Operación": "Frecuencia de Operación f_calc [GHz]", "Valor": op_params["f_calc_ghz"]},
-        {"Parámetro de Operación": "Temperatura del Sistema T [K]", "Valor": op_params["temp_kelvin"]},
-        {"Parámetro de Operación": "Ancho de Banda de Video (B_v) [MHz]", "Valor": op_params["b_video_mhz"]},
-        {"Parámetro de Operación": "SNR Mínimo de Detección [dB]", "Valor": op_params["snr_min_db"]},
-        {"Parámetro de Operación": "Potencia de Entrada Pin [dBm]", "Valor": op_params["pin_rf_dbm"]},
-    ])
-    df_params.to_csv(buf, index=False, sep=";", decimal=",")
-    buf.write("\n")
-
-    df_metrics = pd.DataFrame([
-        {"Métrica Clave Global": "Ganancia Total de Cascada [dB]", "Valor": round(summary["total_gain_db"], 2)},
-        {"Métrica Clave Global": "Figura de Ruido Friis Total [dB]", "Valor": round(summary["total_nf_db"], 2)},
-        {"Métrica Clave Global": "IP1dB Acumulado Entrada [dBm]", "Valor": round(summary["total_ip1db_dbm"], 2)},
-        {"Métrica Clave Global": "OP1dB Acumulado Salida [dBm]", "Valor": round(summary["total_op1db_dbm"], 2)},
-        {"Métrica Clave Global": "IIP3 Acumulado Entrada [dBm]", "Valor": round(summary["total_iip3_dbm"], 2)},
-        {"Métrica Clave Global": "OIP3 Acumulado Salida [dBm]", "Valor": round(summary["total_oip3_dbm"], 2)},
-        {"Métrica Clave Global": "IIP2 Acumulado Entrada [dBm]", "Valor": round(summary["total_iip2_dbm"], 2)},
-        {"Métrica Clave Global": "OIP2 Acumulado Salida [dBm]", "Valor": round(summary["total_oip2_dbm"], 2)},
-        {"Métrica Clave Global": "Sensibilidad MDS (Canal RF) [dBm]", "Valor": round(summary["mds_rf_dbm"], 2)},
-        {"Métrica Clave Global": "Sensibilidad Tangencial TSS (DLVA) [dBm]", "Valor": round(summary["tss_video_dbm"], 2)},
-        {"Métrica Clave Global": "Rango Dinámico Libre de Espurias SFDR [dB]", "Valor": round(summary["sfdr_db"], 2)},
-        {"Métrica Clave Global": "Rango Dinámico Instantáneo IDR [dB]", "Valor": round(summary["idr_db"], 2)},
-        {"Métrica Clave Global": "Potencia Real de Salida (con Saturación) [dBm]", "Valor": round(float(summary["sig_real_dbm"][-1]), 2)},
-    ])
-    df_metrics.to_csv(buf, index=False, sep=";", decimal=",")
-    return buf.getvalue().encode("utf-8-sig")
-
-
-def build_excel_report(results_df: pd.DataFrame, op_params: dict, summary: dict) -> bytes:
-    wb = Workbook()
-    ws = wb.active
-    ws.title = "Cascada y Métricas"
-
-    header_fill = PatternFill(start_color="1A365D", end_color="1A365D", fill_type="solid")
-    sub_fill = PatternFill(start_color="2B6CB0", end_color="2B6CB0", fill_type="solid")
-    zebra_fill = PatternFill(start_color="F7FAFC", end_color="F7FAFC", fill_type="solid")
-    header_font = Font(color="FFFFFF", bold=True, size=10)
-    title_font = Font(color="1A365D", bold=True, size=13)
-    bold_font = Font(bold=True, size=10)
-    thin_border = Border(
-        left=Side(style="thin", color="CBD5E0"),
-        right=Side(style="thin", color="CBD5E0"),
-        top=Side(style="thin", color="CBD5E0"),
-        bottom=Side(style="thin", color="CBD5E0"),
-    )
-
-    ws["A1"] = "Simulador Personal de Cascada de RF - Front-End Receiver (FER)"
-    ws["A1"].font = title_font
-    ws["A2"] = (
-        f"Evaluación @ f_calc = {op_params['f_calc_ghz']:.3f} GHz | "
-        f"B_RF = {op_params['b_rf_mhz']:,.1f} MHz | "
-        f"T = {op_params['temp_kelvin']:.1f} K | Pin = {op_params['pin_rf_dbm']:.1f} dBm"
-    )
-    ws["A2"].font = Font(italic=True, color="4A5568", size=10)
-
-    start_row_stages = 4
-    cols = list(results_df.columns)
-    for c_idx, col_name in enumerate(cols, start=1):
-        cell = ws.cell(row=start_row_stages, column=c_idx, value=col_name)
-        cell.fill = header_fill
-        cell.font = header_font
-        cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
-        cell.border = thin_border
-
-    for r_idx, row in enumerate(results_df.itertuples(index=False), start=start_row_stages + 1):
-        for c_idx, val in enumerate(row, start=1):
-            cell = ws.cell(row=r_idx, column=c_idx, value=val)
-            cell.border = thin_border
-            if (r_idx - start_row_stages) % 2 == 0:
-                cell.fill = zebra_fill
-            if isinstance(val, (int, float)):
-                cell.number_format = "0.00"
-                cell.alignment = Alignment(horizontal="right")
-
-    end_row_stages = start_row_stages + len(results_df)
-    row_blocks = end_row_stages + 3
-
-    ws.cell(row=row_blocks, column=1, value="Parámetros de Operación").fill = sub_fill
-    ws.cell(row=row_blocks, column=1).font = header_font
-    ws.cell(row=row_blocks, column=2, value="Valor").fill = sub_fill
-    ws.cell(row=row_blocks, column=2).font = header_font
-
-    params_rows = [
-        ("Ancho de Banda RF (B_RF) [MHz]", op_params["b_rf_mhz"]),
-        ("Frecuencia de Operación f_calc [GHz]", op_params["f_calc_ghz"]),
-        ("Temperatura del Sistema T [K]", op_params["temp_kelvin"]),
-        ("Ancho de Banda de Video (B_v) [MHz]", op_params["b_video_mhz"]),
-        ("SNR Mínimo de Detección [dB]", op_params["snr_min_db"]),
-        ("Potencia de Entrada Pin [dBm]", op_params["pin_rf_dbm"]),
-    ]
-    for offset, (p_label, p_val) in enumerate(params_rows, start=1):
-        c1 = ws.cell(row=row_blocks + offset, column=1, value=p_label)
-        c2 = ws.cell(row=row_blocks + offset, column=2, value=round(float(p_val), 2))
-        c1.border = thin_border
-        c2.border = thin_border
-        c2.number_format = "0.00"
-
-    ws.cell(row=row_blocks, column=4, value="Métricas Clave Globales").fill = sub_fill
-    ws.cell(row=row_blocks, column=4).font = header_font
-    ws.cell(row=row_blocks, column=5, value="Resultado").fill = sub_fill
-    ws.cell(row=row_blocks, column=5).font = header_font
-
-    metrics_rows = [
-        ("Ganancia Total [dB]", summary["total_gain_db"]),
-        ("Figura de Ruido Friis Total [dB]", summary["total_nf_db"]),
-        ("IP1dB Acumulado [dBm]", summary["total_ip1db_dbm"]),
-        ("OP1dB Salida [dBm]", summary["total_op1db_dbm"]),
-        ("IIP3 Acumulado [dBm]", summary["total_iip3_dbm"]),
-        ("OIP3 Salida [dBm]", summary["total_oip3_dbm"]),
-        ("IIP2 Acumulado [dBm]", summary["total_iip2_dbm"]),
-        ("OIP2 Salida [dBm]", summary["total_oip2_dbm"]),
-        ("Sensibilidad MDS (RF) [dBm]", summary["mds_rf_dbm"]),
-        ("Sensibilidad Tangencial TSS (DLVA) [dBm]", summary["tss_video_dbm"]),
-        ("SFDR [dB]", summary["sfdr_db"]),
-        ("IDR [dB]", summary["idr_db"]),
-        ("Potencia Real Salida (Sat) [dBm]", float(summary["sig_real_dbm"][-1])),
-    ]
-    for offset, (m_label, m_val) in enumerate(metrics_rows, start=1):
-        c1 = ws.cell(row=row_blocks + offset, column=4, value=m_label)
-        c2 = ws.cell(row=row_blocks + offset, column=5, value=round(float(m_val), 2))
-        c1.font = bold_font
-        c1.border = thin_border
-        c2.border = thin_border
-        c2.number_format = "0.00"
-
-    for col in ws.columns:
-        col_letter = col[0].column_letter
-        max_len = max((len(str(cell.value or "")) for cell in col), default=10)
-        ws.column_dimensions[col_letter].width = min(max(max_len + 3, 12), 42)
-
-    ws_charts = wb.create_sheet(title="Gráficas")
-    cats = Reference(ws, min_col=1, min_row=start_row_stages + 1, max_row=end_row_stages)
-
-    def add_line_chart(title, y_title, col_indices, anchor):
-        chart = LineChart()
-        chart.title = title
-        chart.style = 10
-        chart.y_axis.title = y_title
-        chart.x_axis.title = "Etapas de la Cadena"
-        chart.width = 18
-        chart.height = 10
-        for c_idx in col_indices:
-            data_ref = Reference(ws, min_col=c_idx, min_row=start_row_stages, max_row=end_row_stages)
-            chart.add_data(data_ref, titles_from_data=True)
-        chart.set_categories(cats)
-        ws_charts.add_chart(chart, anchor)
-
-    add_line_chart(
-        "Nivel de Señal: Lineal vs Real (Saturada) [dBm]",
-        "Potencia [dBm]",
-        [
-            cols.index("Psig Lineal [dBm]") + 1,
-            cols.index("Psig Real (Sat) [dBm]") + 1,
-            cols.index("OP1 Acum [dBm]") + 1,
-            cols.index("Pnoise [dBm]") + 1,
-        ],
-        "A1",
-    )
-    add_line_chart(
-        "Figura de Ruido Friis Acumulada y Ganancia Acumulada [dB]",
-        "dB",
-        [cols.index("NF Acum Friis [dB]") + 1, cols.index("Gain Acum [dB]") + 1],
-        "K1",
-    )
-    add_line_chart(
-        "Evolución de SNR: Lineal vs Real (Saturada) [dB]",
-        "SNR [dB]",
-        [cols.index("SNR Lineal [dB]") + 1, cols.index("SNR Real (Sat) [dB]") + 1],
-        "A21",
-    )
-
-    out_buf = io.BytesIO()
-    wb.save(out_buf)
-    out_buf.seek(0)
-    return out_buf.getvalue()
-
-
-def parse_uploaded_csv(uploaded_file):
-    raw_bytes = uploaded_file.getvalue()
-    text = raw_bytes.decode("utf-8-sig", errors="replace")
-    lines = text.splitlines()
-    first_line = lines[0] if lines else ""
-    sep = ";" if first_line.count(";") >= first_line.count(",") else ","
-    decimal = "," if sep == ";" else "."
-
-    stage_lines, extra_lines = [], []
-    in_extra = False
-    for line in lines:
-        if not line.strip():
-            in_extra = True
-            continue
-        if not in_extra:
-            stage_lines.append(line)
-        else:
-            extra_lines.append(line)
-
-    df = pd.read_csv(io.StringIO("\n".join(stage_lines)), sep=sep, decimal=decimal)
-    required_cols = {"Etapa", "Tipo", "G [dB]", "NF Etapa [dB]"}
-    if not required_cols.issubset(set(df.columns)):
-        raise ValueError(f"El CSV no contiene las columnas esperadas: {required_cols}")
-
-    new_stages = []
-    for _, row in df.iterrows():
-        clean_name = re.sub(r"^\d+\.\s*", "", str(row["Etapa"]).strip())
-        comp_type = str(row["Tipo"]).strip()
-        pn = str(row["PN"]).strip() if "PN" in df.columns and pd.notna(row["PN"]) else "N/A"
-        gain_db = float(row["G [dB]"])
-        nf_db = float(row["NF Etapa [dB]"])
-        op1 = float(row["OP1 [dBm]"]) if "OP1 [dBm]" in df.columns and pd.notna(row["OP1 [dBm]"]) else 30.0
-        oip3 = float(row["OIP3 [dBm]"]) if "OIP3 [dBm]" in df.columns and pd.notna(row["OIP3 [dBm]"]) else 249.0
-        oip2 = float(row["OIP2 [dBm]"]) if "OIP2 [dBm]" in df.columns and pd.notna(row["OIP2 [dBm]"]) else 249.0
-        opmax = float(row["OPmax [dBm]"]) if "OPmax [dBm]" in df.columns and pd.notna(row["OPmax [dBm]"]) else 249.0
-
-        if is_passive_component(comp_type, clean_name):
-            gain_db = -abs(gain_db)
-            nf_db = abs(gain_db)
-
-        new_stages.append({
-            "id": str(uuid.uuid4())[:8],
-            "name": clean_name,
-            "pn": pn,
-            "type": comp_type,
-            "gain_db": gain_db,
-            "nf_db": nf_db,
-            "op1db_dbm": op1,
-            "oip3_dbm": oip3,
-            "oip2_dbm": oip2,
-            "opmax_dbm": opmax,
-        })
-
-    restored_params = {
-        "b_rf_mhz": None,
-        "f_calc_ghz": float(df["Frecuencia (GHz)"].iloc[0]) if "Frecuencia (GHz)" in df.columns and len(df) > 0 else None,
-        "temp_kelvin": float(df["Temp (K)"].iloc[0]) if "Temp (K)" in df.columns and len(df) > 0 else None,
-        "b_video_mhz": None,
-        "snr_min_db": None,
-        "pin_rf_dbm": None,
-    }
-
-    for line in extra_lines:
-        parts = line.split(sep)
-        if len(parts) >= 2:
-            key_str = parts[0].strip()
-            val_str = parts[1].strip().replace(",", ".")
-            try:
-                num_val = float(val_str)
-                if "B_RF" in key_str:
-                    restored_params["b_rf_mhz"] = num_val
-                elif "f_calc" in key_str:
-                    restored_params["f_calc_ghz"] = num_val
-                elif "Temperatura" in key_str:
-                    restored_params["temp_kelvin"] = num_val
-                elif "B_v" in key_str or "Video" in key_str:
-                    restored_params["b_video_mhz"] = num_val
-                elif "SNR Mínimo" in key_str:
-                    restored_params["snr_min_db"] = num_val
-                elif "Pin" in key_str:
-                    restored_params["pin_rf_dbm"] = num_val
-            except ValueError:
-                pass
-
-    return new_stages, restored_params
 
 
 def compute_cascade(stages, b_rf_mhz, b_video_mhz, snr_min_db, pin_rf_dbm, temp_kelvin, f_calc_ghz):
@@ -499,7 +489,9 @@ def compute_cascade(stages, b_rf_mhz, b_video_mhz, snr_min_db, pin_rf_dbm, temp_
     snr_real_db = np.zeros(n)
     pmax_limited_dbm = np.zeros(n)
     is_saturated = [False] * n
+    interp_statuses = []
 
+    g_list, nf_list, op1_list, oip3_list, oip2_list, opmax_list = [], [], [], [], [], []
     calc_ip1_list = np.zeros(n)
     calc_iip3_list = np.zeros(n)
     calc_iip2_list = np.zeros(n)
@@ -515,21 +507,21 @@ def compute_cascade(stages, b_rf_mhz, b_video_mhz, snr_min_db, pin_rf_dbm, temp_
     current_sig_real = pin_rf_dbm
 
     for i, stg in enumerate(stages):
-        g_i_db = float(stg["gain_db"])
+        ev = evaluate_component_at_freq(stg, f_calc_ghz)
+        g_i_db = ev["gain_db"]
+        nf_i_db = ev["nf_db"]
+        op1_i_dbm = ev["op1db_dbm"]
+        oip3_i_dbm = ev["oip3_dbm"]
+        oip2_i_dbm = ev["oip2_dbm"]
+        opmax_stage = ev["opmax_dbm"]
+        interp_statuses.append(ev["interp_status"])
 
-        if is_passive_component(stg.get("type", ""), stg.get("name", "")):
-            if g_i_db > 0:
-                g_i_db = -abs(g_i_db)
-                stg["gain_db"] = g_i_db
-            nf_i_db = abs(g_i_db)
-            stg["nf_db"] = nf_i_db
-        else:
-            nf_i_db = float(stg["nf_db"])
-
-        op1_i_dbm = float(stg.get("op1db_dbm", 30.0))
-        oip3_i_dbm = float(stg.get("oip3_dbm", 249.0))
-        oip2_i_dbm = float(stg.get("oip2_dbm", 249.0))
-        opmax_stage = float(stg.get("opmax_dbm", 249.0))
+        g_list.append(g_i_db)
+        nf_list.append(nf_i_db)
+        op1_list.append(op1_i_dbm)
+        oip3_list.append(oip3_i_dbm)
+        oip2_list.append(oip2_i_dbm)
+        opmax_list.append(opmax_stage)
 
         ip1db_i_dbm = op1_i_dbm - g_i_db
         iip3_i_dbm = oip3_i_dbm - g_i_db
@@ -568,7 +560,6 @@ def compute_cascade(stages, b_rf_mhz, b_video_mhz, snr_min_db, pin_rf_dbm, temp_
         cum_op1db_dbm[i] = cum_ip1db_dbm[i] + cum_gain_db[i]
 
         sig_level_dbm[i] = pin_rf_dbm + cum_gain_db[i]
-
         p_out_unclipped = current_sig_real + g_i_db
         stage_ceiling = min(op1_i_dbm, opmax_stage) if opmax_stage < 200.0 else op1_i_dbm
 
@@ -579,7 +570,6 @@ def compute_cascade(stages, b_rf_mhz, b_video_mhz, snr_min_db, pin_rf_dbm, temp_
             current_sig_real = p_out_unclipped
 
         sig_real_dbm[i] = current_sig_real
-
         noise_floor_dbm[i] = kt0_dbm_mhz + 10.0 * np.log10(b_rf_mhz) + cum_nf_db[i] + cum_gain_db[i]
         snr_stage_db[i] = sig_level_dbm[i] - noise_floor_dbm[i]
         snr_real_db[i] = sig_real_dbm[i] - noise_floor_dbm[i]
@@ -600,11 +590,8 @@ def compute_cascade(stages, b_rf_mhz, b_video_mhz, snr_min_db, pin_rf_dbm, temp_
     total_op1db = cum_op1db_dbm[-1]
 
     mds_rf_dbm = kt0_dbm_mhz + 10.0 * np.log10(b_rf_mhz) + total_nf + snr_min_db
-
     radicand = max(2.0 * b_rf_mhz * b_video_mhz - (b_video_mhz ** 2), 1e-6)
-    term_inside = 2.5 * b_video_mhz + 4.0 * np.sqrt(radicand)
-    tss_video_dbm = kt0_dbm_mhz + total_nf + 10.0 * np.log10(max(term_inside, 1e-6))
-
+    tss_video_dbm = kt0_dbm_mhz + total_nf + 10.0 * np.log10(max(2.5 * b_video_mhz + 4.0 * np.sqrt(radicand), 1e-6))
     sfdr_db = (2.0 / 3.0) * (total_iip3 - (kt0_dbm_mhz + 10.0 * np.log10(b_rf_mhz) + total_nf))
     idr_db = total_ip1db - mds_rf_dbm
 
@@ -613,13 +600,14 @@ def compute_cascade(stages, b_rf_mhz, b_video_mhz, snr_min_db, pin_rf_dbm, temp_
         "PN": [s.get("pn", "N/A") for s in stages],
         "Tipo": [s["type"] for s in stages],
         "Frecuencia (GHz)": [f_calc_ghz] * n,
+        "Origen Dato": interp_statuses,
         "Temp (K)": [temp_kelvin] * n,
-        "G [dB]": [s["gain_db"] for s in stages],
-        "NF Etapa [dB]": [s["nf_db"] for s in stages],
-        "OP1 [dBm]": [s.get("op1db_dbm", 30.0) for s in stages],
-        "OIP3 [dBm]": [s.get("oip3_dbm", 249.0) for s in stages],
-        "OIP2 [dBm]": [s.get("oip2_dbm", 249.0) for s in stages],
-        "OPmax [dBm]": [s.get("opmax_dbm", 249.0) for s in stages],
+        "G [dB]": np.round(g_list, 2),
+        "NF Etapa [dB]": np.round(nf_list, 2),
+        "OP1 [dBm]": np.round(op1_list, 2),
+        "OIP3 [dBm]": np.round(oip3_list, 2),
+        "OIP2 [dBm]": np.round(oip2_list, 2),
+        "OPmax [dBm]": np.round(opmax_list, 2),
         "IP1dB Entrada [dBm]": np.round(calc_ip1_list, 2),
         "IIP3 Entrada [dBm]": np.round(calc_iip3_list, 2),
         "IIP2 Entrada [dBm]": np.round(calc_iip2_list, 2),
@@ -652,24 +640,79 @@ def compute_cascade(stages, b_rf_mhz, b_video_mhz, snr_min_db, pin_rf_dbm, temp_
         "idr_db": idr_db,
         "sig_real_dbm": sig_real_dbm,
         "is_saturated": is_saturated,
+        "interp_statuses": interp_statuses,
+        "g_list": g_list,
+        "nf_list": nf_list,
     }
     return df_results, summary
 
 
-def render_block_diagram(stages, is_saturated, f_calc_ghz, b_rf_mhz, temp_kelvin):
+def frequency_selector_widget(label: str, key_prefix: str, avail_freqs: list, sync_enabled: bool) -> float:
+    """Selector de frecuencia desplegable + campo libre sincronizable entre vistas."""
+    if sync_enabled:
+        current = float(st.session_state["f_calc_val"])
+    else:
+        k_val = f"{key_prefix}_val"
+        if k_val not in st.session_state:
+            st.session_state[k_val] = float(st.session_state["f_calc_val"])
+        current = float(st.session_state[k_val])
+
+    options = [f"{f:.3f} GHz" for f in avail_freqs] + ["Valor personalizado..."]
+    default_opt = f"{current:.3f} GHz" if f"{current:.3f} GHz" in options else "Valor personalizado..."
+
+    c1, c2 = st.columns([2, 1.5])
+    with c1:
+        chosen = st.selectbox(
+            f"{label}:",
+            options=options,
+            index=options.index(default_opt),
+            key=f"{key_prefix}_sel_{'sync' if sync_enabled else 'ind'}",
+        )
+    with c2:
+        if chosen == "Valor personalizado...":
+            new_f = st.number_input(
+                "Frec. libre (GHz)",
+                min_value=0.001, max_value=300.0, value=current, step=0.5, format="%.3f",
+                key=f"{key_prefix}_num_{'sync' if sync_enabled else 'ind'}",
+            )
+        else:
+            new_f = float(chosen.replace(" GHz", ""))
+
+    if sync_enabled:
+        st.session_state["f_calc_val"] = float(new_f)
+    else:
+        st.session_state[f"{key_prefix}_val"] = float(new_f)
+    return float(new_f)
+
+
+def render_block_diagram(stages, summary, f_calc_ghz, b_rf_mhz, temp_kelvin):
     if not stages:
         return
+    is_saturated = summary.get("is_saturated", [False] * len(stages))
+    statuses = summary.get("interp_statuses", ["Constante"] * len(stages))
+    g_list = summary.get("g_list", [s["gain_db"] for s in stages])
+    nf_list = summary.get("nf_list", [s["nf_db"] for s in stages])
+
     cards = []
     for i, s in enumerate(stages):
-        sat = is_saturated[i] if i < len(is_saturated) else False
+        sat = is_saturated[i]
         bg = "#4A1515" if sat else "#1A365D"
         border = "#E53E3E" if sat else "#3182CE"
         badge = "⚠️ SATURADO" if sat else "✅ Lineal"
         bcolor = "#FEB2B2" if sat else "#9AE6B4"
 
+        st_status = statuses[i]
+        if st_status == "Interpolado":
+            interp_badge = "<div style='font-size:9px; background:#744210; color:#FAF089; border-radius:4px; padding:1px 4px; margin-top:3px;'>🔀 INTERPOLADO</div>"
+        elif "Fuera de rango" in st_status:
+            interp_badge = "<div style='font-size:9px; background:#742A2A; color:#FEB2B2; border-radius:4px; padding:1px 4px; margin-top:3px;'>⛔ FUERA RANGO</div>"
+        elif st_status == "Exacto":
+            interp_badge = "<div style='font-size:9px; background:#22543D; color:#C6F6D5; border-radius:4px; padding:1px 4px; margin-top:3px;'>● Exacto</div>"
+        else:
+            interp_badge = "<div style='font-size:9px; background:#2D3748; color:#CBD5E0; border-radius:4px; padding:1px 4px; margin-top:3px;'>═ Constante</div>"
+
         stype = s["type"]
-        pn_val = s.get("pn", "")
-        pn_str = f"<div style='font-size:10px; color:#F6AD55; font-weight:bold;'>PN: {pn_val}</div>" if pn_val else ""
+        pn_str = f"<div style='font-size:10px; color:#F6AD55; font-weight:bold;'>PN: {s.get('pn', '')}</div>" if s.get("pn") else ""
         icon = (
             "📡" if "antena" in stype.lower() else
             "🔄" if "converter" in stype.lower() else
@@ -679,64 +722,103 @@ def render_block_diagram(stages, is_saturated, f_calc_ghz, b_rf_mhz, temp_kelvin
             "〰️" if "cable" in stype.lower() else "📦"
         )
 
-        card_html = (
+        cards.append(
             f'<div style="display:inline-block; vertical-align:top; background:{bg}; '
-            f'border:2px solid {border}; border-radius:8px; padding:10px 12px; min-width:145px; '
+            f'border:2px solid {border}; border-radius:8px; padding:10px 12px; min-width:150px; '
             f'text-align:center; box-shadow:0 4px 6px rgba(0,0,0,0.3); margin:0 4px;">'
             f'<div style="font-size:10px; color:#A0AEC0; font-weight:bold; text-transform:uppercase;">ETAPA {i + 1}</div>'
             f'<div style="font-size:13px; color:#FFFFFF; font-weight:bold; margin:3px 0;">{icon} {s["name"]}</div>'
             f'{pn_str}'
-            f'<div style="font-size:10px; color:#CBD5E0; background:rgba(0,0,0,0.25); padding:2px 4px; border-radius:4px; margin-bottom:4px;">{s["type"]}</div>'
-            f'<div style="font-size:11px; color:#90CDF4; font-family:monospace;">G:{s["gain_db"]:+.1f}dB | NF:{s["nf_db"]:.1f}dB</div>'
+            f'<div style="font-size:10px; color:#CBD5E0; background:rgba(0,0,0,0.25); padding:2px 4px; border-radius:4px; margin-bottom:4px;">{stype}</div>'
+            f'<div style="font-size:11px; color:#90CDF4; font-family:monospace;">G:{g_list[i]:+.1f}dB | NF:{nf_list[i]:.1f}dB</div>'
             f'<div style="font-size:10px; font-weight:bold; color:{bcolor}; margin-top:4px;">{badge}</div>'
+            f'{interp_badge}'
             f'</div>'
         )
-        cards.append(card_html)
 
-    arrow_html = '<div style="display:inline-block; vertical-align:middle; color:#63B3ED; font-weight:bold; font-size:16px; margin:0 2px;">▶</div>'
-
-    diagram_html = (
+    arrow = '<div style="display:inline-block; vertical-align:middle; color:#63B3ED; font-weight:bold; font-size:16px; margin:0 2px;">▶</div>'
+    html = (
         '<div style="display:block; overflow-x:auto; white-space:nowrap; padding:15px; '
         'background:#1A202C; border-radius:10px; border:1px solid #2D3748; margin-bottom:20px;">'
-        + arrow_html.join(cards)
-        + arrow_html
+        + arrow.join(cards)
+        + arrow
         + '<div style="display:inline-block; vertical-align:top; background:#2D3748; border:1px solid #4A5568; '
         'border-radius:8px; padding:10px 14px; min-width:130px; text-align:center;">'
         '<div style="font-size:10px; color:#A0AEC0; font-weight:bold;">DESTINO</div>'
         '<div style="font-size:13px; color:#FFFFFF; font-weight:bold; margin-top:3px;">🎯 Salida FER</div>'
         f'<div style="font-size:10px; color:#90CDF4;">@{f_calc_ghz:.3f} GHz | B:{b_rf_mhz:,.0f} MHz</div>'
         f'<div style="font-size:10px; color:#CBD5E0;">T = {temp_kelvin:.1f} K</div>'
-        '</div>'
-        '</div>'
+        '</div></div>'
     )
-    st.markdown(diagram_html, unsafe_allow_html=True)
+    st.markdown(html, unsafe_allow_html=True)
 
 
-def sync_stage_field(idx: int, field: str, widget_key: str, is_passive: bool = False):
-    val = st.session_state[widget_key]
-    if field == "gain_db" and is_passive:
-        val = float(val)
-        if val > 0:
-            val = -abs(val)
-            st.session_state[widget_key] = val
-            st.session_state["warn_passive_gain"] = True
-        st.session_state.stages[idx]["gain_db"] = val
-        st.session_state.stages[idx]["nf_db"] = abs(val)
-        stg_id = st.session_state.stages[idx]["id"]
-        st.session_state[f"nf_{stg_id}"] = abs(val)
-    else:
-        st.session_state.stages[idx][field] = val
+def build_enriched_csv(results_df: pd.DataFrame, op_params: dict, summary: dict) -> bytes:
+    buf = io.StringIO()
+    results_df.to_csv(buf, index=False, sep=";", decimal=",")
+    buf.write("\n")
+    df_params = pd.DataFrame([
+        {"Parámetro de Operación": "Ancho de Banda RF (B_RF) [MHz]", "Valor": op_params["b_rf_mhz"]},
+        {"Parámetro de Operación": "Frecuencia de Operación f_calc [GHz]", "Valor": op_params["f_calc_ghz"]},
+        {"Parámetro de Operación": "Temperatura del Sistema T [K]", "Valor": op_params["temp_kelvin"]},
+        {"Parámetro de Operación": "Ancho de Banda de Video (B_v) [MHz]", "Valor": op_params["b_video_mhz"]},
+        {"Parámetro de Operación": "SNR Mínimo de Detección [dB]", "Valor": op_params["snr_min_db"]},
+        {"Parámetro de Operación": "Potencia de Entrada Pin [dBm]", "Valor": op_params["pin_rf_dbm"]},
+    ])
+    df_params.to_csv(buf, index=False, sep=";", decimal=",")
+    buf.write("\n")
+    df_metrics = pd.DataFrame([
+        {"Métrica Clave Global": "Ganancia Total de Cascada [dB]", "Valor": round(summary["total_gain_db"], 2)},
+        {"Métrica Clave Global": "Figura de Ruido Friis Total [dB]", "Valor": round(summary["total_nf_db"], 2)},
+        {"Métrica Clave Global": "IP1dB Acumulado Entrada [dBm]", "Valor": round(summary["total_ip1db_dbm"], 2)},
+        {"Métrica Clave Global": "OP1dB Acumulado Salida [dBm]", "Valor": round(summary["total_op1db_dbm"], 2)},
+        {"Métrica Clave Global": "OIP3 Acumulado Salida [dBm]", "Valor": round(summary["total_oip3_dbm"], 2)},
+        {"Métrica Clave Global": "OIP2 Acumulado Salida [dBm]", "Valor": round(summary["total_oip2_dbm"], 2)},
+        {"Métrica Clave Global": "Sensibilidad MDS (Canal RF) [dBm]", "Valor": round(summary["mds_rf_dbm"], 2)},
+        {"Métrica Clave Global": "Sensibilidad Tangencial TSS (DLVA) [dBm]", "Valor": round(summary["tss_video_dbm"], 2)},
+        {"Métrica Clave Global": "SFDR [dB]", "Valor": round(summary["sfdr_db"], 2)},
+        {"Métrica Clave Global": "IDR [dB]", "Valor": round(summary["idr_db"], 2)},
+    ])
+    df_metrics.to_csv(buf, index=False, sep=";", decimal=",")
+    return buf.getvalue().encode("utf-8-sig")
+
+
+def build_excel_report(results_df: pd.DataFrame, op_params: dict, summary: dict) -> bytes:
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Cascada y Métricas"
+    header_fill = PatternFill(start_color="1A365D", end_color="1A365D", fill_type="solid")
+    header_font = Font(color="FFFFFF", bold=True, size=10)
+    thin = Border(
+        left=Side(style="thin", color="CBD5E0"), right=Side(style="thin", color="CBD5E0"),
+        top=Side(style="thin", color="CBD5E0"), bottom=Side(style="thin", color="CBD5E0"),
+    )
+    cols = list(results_df.columns)
+    for c_idx, name in enumerate(cols, start=1):
+        cell = ws.cell(row=1, column=c_idx, value=name)
+        cell.fill = header_fill
+        cell.font = header_font
+        cell.alignment = Alignment(horizontal="center")
+        cell.border = thin
+    for r_idx, row in enumerate(results_df.itertuples(index=False), start=2):
+        for c_idx, val in enumerate(row, start=1):
+            cell = ws.cell(row=r_idx, column=c_idx, value=val)
+            cell.border = thin
+            if isinstance(val, (int, float)):
+                cell.number_format = "0.00"
+    out_buf = io.BytesIO()
+    wb.save(out_buf)
+    out_buf.seek(0)
+    return out_buf.getvalue()
 
 
 def init_session_state():
     if "library" not in st.session_state:
         st.session_state.library = load_library_from_disk()
-    if "warn_passive_gain" not in st.session_state:
-        st.session_state["warn_passive_gain"] = False
     if "b_rf_mhz_val" not in st.session_state:
         st.session_state["b_rf_mhz_val"] = 850.0
     if "f_calc_val" not in st.session_state:
-        st.session_state["f_calc_val"] = 3.0
+        st.session_state["f_calc_val"] = 6.0
     if "temp_kelvin_val" not in st.session_state:
         st.session_state["temp_kelvin_val"] = 290.0
     if "b_video_val" not in st.session_state:
@@ -745,594 +827,427 @@ def init_session_state():
         st.session_state["snr_min_val"] = 12.0
     if "pin_rf_val" not in st.session_state:
         st.session_state["pin_rf_val"] = -40.0
+    if "sync_freq_views" not in st.session_state:
+        st.session_state["sync_freq_views"] = True
     if "stages" not in st.session_state:
-        st.session_state.stages = [make_stage_from_dict(item) for item in st.session_state.library[:5]]
+        st.session_state.stages = [make_stage_from_dict(item) for item in st.session_state.library]
 
 
 def main():
     init_session_state()
 
-    st.title("📡 Simulador Personal de Cascada de RF (FER) — Biblioteca de Componentes")
-    st.caption("Versión independiente y personalizada | **Autor: Jaime Huenuqueo Salazar**")
+    st.title("📡 Simulador Personal de Cascada de RF (FER) v3.0")
+    st.caption("Parámetros dependientes de la frecuencia + Interpolación lineal + Respuesta en Frecuencia | **Jaime Huenuqueo Salazar**")
 
     # --- BARRA LATERAL ---
-    st.sidebar.header("📂 Cargar Cadena Guardada (CSV)")
-    uploaded_csv = st.sidebar.file_uploader("Importar CSV de cascada:", type=["csv"])
-    if uploaded_csv is not None and st.sidebar.button("🔄 Aplicar CSV Cargado", use_container_width=True):
-        try:
-            imported_stages, r_params = parse_uploaded_csv(uploaded_csv)
-            st.session_state.stages = imported_stages
-            if r_params["b_rf_mhz"] is not None:
-                st.session_state["b_rf_mhz_val"] = r_params["b_rf_mhz"]
-            if r_params["f_calc_ghz"] is not None:
-                st.session_state["f_calc_val"] = r_params["f_calc_ghz"]
-            if r_params["temp_kelvin"] is not None:
-                st.session_state["temp_kelvin_val"] = r_params["temp_kelvin"]
-            if r_params["b_video_mhz"] is not None:
-                st.session_state["b_video_val"] = r_params["b_video_mhz"]
-            if r_params["snr_min_db"] is not None:
-                st.session_state["snr_min_val"] = r_params["snr_min_db"]
-            if r_params["pin_rf_dbm"] is not None:
-                st.session_state["pin_rf_val"] = r_params["pin_rf_dbm"]
-            st.sidebar.success(f"✅ {len(imported_stages)} etapas cargadas.")
-            st.rerun()
-        except Exception as e:
-            st.sidebar.error(f"Error al leer CSV: {e}")
-
-    st.sidebar.markdown("---")
     st.sidebar.header("⚙️ Parámetros de Operación")
-    st.sidebar.caption("ℹ️ *B_RF y f_calc son totalmente independientes.*")
-
-    b_rf_mhz = st.sidebar.number_input(
-        "Ancho de Banda RF, B_RF (MHz)",
-        min_value=0.001,
-        max_value=100000.0,
-        value=float(st.session_state["b_rf_mhz_val"]),
-        step=50.0,
-        format="%.2f",
-    )
+    b_rf_mhz = st.sidebar.number_input("Ancho de Banda RF, B_RF (MHz)", min_value=0.001, max_value=100000.0,
+                                       value=float(st.session_state["b_rf_mhz_val"]), step=50.0, format="%.2f")
     st.session_state["b_rf_mhz_val"] = b_rf_mhz
 
-    col_op1, col_op2 = st.sidebar.columns(2)
-    with col_op1:
-        f_calc_ghz = st.number_input(
-            "Frec. Operación (GHz)",
-            min_value=0.001,
-            max_value=300.0,
-            value=float(st.session_state["f_calc_val"]),
-            step=0.1,
-            format="%.3f",
-        )
-        st.session_state["f_calc_val"] = f_calc_ghz
-    with col_op2:
-        st.metric("Frec. (MHz)", f"{f_calc_ghz * 1000.0:,.1f}")
+    f_calc_global = st.sidebar.number_input("Frec. Operación Global (GHz)", min_value=0.001, max_value=300.0,
+                                            value=float(st.session_state["f_calc_val"]), step=0.5, format="%.3f")
+    st.session_state["f_calc_val"] = f_calc_global
 
-    col_t1, col_t2 = st.sidebar.columns(2)
-    with col_t1:
-        temp_kelvin = st.number_input(
-            "Temperatura T (K)",
-            min_value=1.0,
-            max_value=1000.0,
-            value=float(st.session_state["temp_kelvin_val"]),
-            step=5.0,
-        )
-        st.session_state["temp_kelvin_val"] = temp_kelvin
-    with col_t2:
-        st.metric("Temp (°C)", f"{temp_kelvin - 273.15:+.1f} °C")
-
-    kt_val = compute_noise_power_density_dbm_mhz(temp_kelvin)
-    st.sidebar.caption(f"Densidad k*T: **{kt_val:.2f} dBm/MHz**")
-
-    b_video_mhz = st.sidebar.number_input(
-        "Ancho Banda Video, B_v (MHz)",
-        min_value=0.01,
-        max_value=1000.0,
-        value=float(st.session_state["b_video_val"]),
-        step=1.0,
-    )
+    temp_kelvin = st.sidebar.number_input("Temperatura T (K)", min_value=1.0, max_value=1000.0,
+                                          value=float(st.session_state["temp_kelvin_val"]), step=5.0)
+    st.session_state["temp_kelvin_val"] = temp_kelvin
+    b_video_mhz = st.sidebar.number_input("Ancho Banda Video, B_v (MHz)", min_value=0.01, max_value=1000.0,
+                                          value=float(st.session_state["b_video_val"]), step=1.0)
     st.session_state["b_video_val"] = b_video_mhz
-
-    snr_min_db = st.sidebar.number_input(
-        "SNR mínimo de detección (dB)",
-        min_value=0.0,
-        max_value=40.0,
-        value=float(st.session_state["snr_min_val"]),
-        step=0.5,
-    )
+    snr_min_db = st.sidebar.number_input("SNR mínimo detección (dB)", min_value=0.0, max_value=40.0,
+                                         value=float(st.session_state["snr_min_val"]), step=0.5)
     st.session_state["snr_min_val"] = snr_min_db
-
-    pin_rf_dbm = st.sidebar.number_input(
-        "Potencia Entrada Pin (dBm)",
-        min_value=-140.0,
-        max_value=40.0,
-        value=float(st.session_state["pin_rf_val"]),
-        step=5.0,
-    )
+    pin_rf_dbm = st.sidebar.number_input("Potencia Entrada Pin (dBm)", min_value=-140.0, max_value=40.0,
+                                         value=float(st.session_state["pin_rf_val"]), step=5.0)
     st.session_state["pin_rf_val"] = pin_rf_dbm
 
-    # --- AÑADIR ETAPA: BIBLIOTECA O PLANTILLA GENÉRICA ---
     st.sidebar.markdown("---")
     st.sidebar.header("➕ Añadir Etapa")
-    add_mode = st.sidebar.radio(
-        "Origen de la componente:",
-        options=["📚 Desde Biblioteca", "🛠️ Genérica / Configurar"],
-        horizontal=False,
-    )
+    add_mode = st.sidebar.radio("Origen:", ["📚 Desde Biblioteca", "🛠️ Genérica / Configurar"])
 
     if add_mode == "📚 Desde Biblioteca":
         if st.session_state.library:
             lib_labels = [
-                f"{item['name']} | PN: {item.get('pn', 'N/A')} ({item['type']})"
+                f"{item['name']} | PN: {item.get('pn', 'N/A')} ({len(normalize_freq_table(item))} pts)"
                 for item in st.session_state.library
             ]
-            sel_idx = st.sidebar.selectbox(
-                "Seleccionar componente guardada:",
-                options=list(range(len(lib_labels))),
-                format_func=lambda idx: lib_labels[idx],
-            )
-            sel_comp = st.session_state.library[sel_idx]
-            st.sidebar.caption(
-                f"**G:** {sel_comp['gain_db']:+.2f} dB | **NF:** {sel_comp['nf_db']:.2f} dB | "
-                f"**OP1:** {sel_comp['op1db_dbm']:.1f} dBm | **OIP3:** {sel_comp['oip3_dbm']:.1f} dBm | "
-                f"**OPmax:** {sel_comp['opmax_dbm']:.1f} dBm"
-            )
+            sel_idx = st.sidebar.selectbox("Componente:", range(len(lib_labels)), format_func=lambda i: lib_labels[i])
             if st.sidebar.button("➕ Insertar en la Cadena", use_container_width=True, type="primary"):
-                st.session_state.stages.append(make_stage_from_dict(sel_comp))
+                st.session_state.stages.append(make_stage_from_dict(st.session_state.library[sel_idx]))
                 st.rerun()
         else:
-            st.sidebar.info("La biblioteca está vacía. Usa 'Genérica / Configurar' para crear y guardar.")
+            st.sidebar.info("Biblioteca vacía.")
     else:
-        sel_template = st.sidebar.selectbox("Plantilla Genérica:", list(GENERIC_TEMPLATES.keys()))
-        t_vals = GENERIC_TEMPLATES[sel_template]
-        is_tmpl_passive = is_passive_component(t_vals["type"], sel_template)
+        sel_tmpl = st.sidebar.selectbox("Plantilla:", list(GENERIC_TEMPLATES.keys()))
+        t_vals = GENERIC_TEMPLATES[sel_tmpl]
+        is_pas = is_passive_component(t_vals["type"], sel_tmpl)
+        c_name = st.sidebar.text_input("Nombre:", value=sel_tmpl, key=f"gn_{sel_tmpl}")
+        c_pn = st.sidebar.text_input("PN:", value=t_vals["pn"], key=f"gpn_{sel_tmpl}")
+        c_gain = float(st.sidebar.number_input("G (dB):", value=float(t_vals["gain_db"]), step=0.5, key=f"gg_{sel_tmpl}"))
+        if is_pas and c_gain > 0:
+            c_gain = -abs(c_gain)
+        c_nf = abs(c_gain) if is_pas else float(st.sidebar.number_input("NF (dB):", value=float(t_vals["nf_db"]), min_value=0.0, step=0.1, key=f"gnf_{sel_tmpl}"))
+        c_op1 = float(st.sidebar.number_input("OP1dB (dBm):", value=float(t_vals["op1db_dbm"]), step=1.0, key=f"gop1_{sel_tmpl}"))
+        c_oip3 = float(st.sidebar.number_input("OIP3 (dBm):", value=float(t_vals["oip3_dbm"]), step=1.0, key=f"goip3_{sel_tmpl}"))
+        c_oip2 = float(st.sidebar.number_input("OIP2 (dBm):", value=float(t_vals["oip2_dbm"]), step=1.0, key=f"goip2_{sel_tmpl}"))
+        c_opmax = float(st.sidebar.number_input("OPmax (dBm):", value=float(t_vals["opmax_dbm"]), step=1.0, key=f"gopm_{sel_tmpl}"))
 
-        c_name = st.sidebar.text_input("Nombre de la Etapa:", value=sel_template, key=f"add_name_{sel_template}")
-        c_pn = st.sidebar.text_input("Part Number (PN):", value=t_vals.get("pn", "N/A"), key=f"add_pn_{sel_template}")
-        c_type = t_vals["type"]
-
-        if is_tmpl_passive:
-            st.sidebar.caption("ℹ️ *Pasivo: G <= 0 dB. La NF se autocalcula como |G|.*")
-            raw_gain = st.sidebar.number_input(
-                "Pérdida / Ganancia G (dB):",
-                value=float(t_vals["gain_db"]),
-                max_value=0.0,
-                step=0.5,
-                key=f"add_g_pas_{sel_template}",
-            )
-            c_gain = -abs(float(raw_gain)) if float(raw_gain) > 0 else float(raw_gain)
-            c_nf = abs(c_gain)
-            st.sidebar.number_input(
-                "Figura de Ruido NF (dB):",
-                value=float(c_nf),
-                disabled=True,
-                key=f"add_nf_pas_{sel_template}_{c_nf}",
-            )
-        else:
-            c_gain = float(st.sidebar.number_input(
-                "Ganancia G (dB):", value=float(t_vals["gain_db"]), step=0.5, key=f"add_g_act_{sel_template}"
-            ))
-            c_nf = float(st.sidebar.number_input(
-                "Figura de Ruido NF (dB):", value=float(t_vals["nf_db"]), min_value=0.0, step=0.1, key=f"add_nf_act_{sel_template}"
-            ))
-
-        c_op1 = float(st.sidebar.number_input("OP1dB Salida (dBm):", value=float(t_vals["op1db_dbm"]), step=1.0, key=f"add_op1_{sel_template}"))
-        c_oip3 = float(st.sidebar.number_input("OIP3 Salida (dBm):", value=float(t_vals["oip3_dbm"]), step=1.0, key=f"add_oip3_{sel_template}"))
-        c_oip2 = float(st.sidebar.number_input("OIP2 Salida (dBm):", value=float(t_vals["oip2_dbm"]), step=1.0, key=f"add_oip2_{sel_template}"))
-        c_opmax = float(st.sidebar.number_input("OPmax Límite (dBm):", value=float(t_vals["opmax_dbm"]), step=1.0, key=f"add_opmax_{sel_template}"))
-
-        new_comp_payload = {
-            "name": c_name.strip() if c_name.strip() else sel_template,
-            "pn": c_pn.strip() if c_pn.strip() else "N/A",
-            "type": c_type,
-            "gain_db": c_gain,
-            "nf_db": c_nf,
-            "op1db_dbm": c_op1,
-            "oip3_dbm": c_oip3,
-            "oip2_dbm": c_oip2,
-            "opmax_dbm": c_opmax,
+        payload = {
+            "name": c_name.strip() or sel_tmpl, "pn": c_pn.strip() or "N/A", "type": t_vals["type"],
+            "gain_db": c_gain, "nf_db": c_nf, "op1db_dbm": c_op1, "oip3_dbm": c_oip3, "oip2_dbm": c_oip2, "opmax_dbm": c_opmax,
+            "freq_table": [{"freq_ghz": f_calc_global, "gain_db": c_gain, "nf_db": c_nf,
+                            "op1db_dbm": c_op1, "oip3_dbm": c_oip3, "oip2_dbm": c_oip2, "opmax_dbm": c_opmax}],
         }
-
         if st.sidebar.button("➕ Insertar en Cadena", use_container_width=True):
-            st.session_state.stages.append(make_stage_from_dict(new_comp_payload))
+            st.session_state.stages.append(make_stage_from_dict(payload))
             st.rerun()
-
         if st.sidebar.button("💾 Guardar en Biblioteca e Insertar", use_container_width=True, type="primary"):
-            lib_item = dict(new_comp_payload)
+            lib_item = dict(payload)
             lib_item["id"] = f"lib_{str(uuid.uuid4())[:8]}"
             st.session_state.library.append(lib_item)
             save_library_to_disk(st.session_state.library)
             st.session_state.stages.append(make_stage_from_dict(lib_item))
-            st.sidebar.success(f"✅ Guardada '{lib_item['name']}' en Biblioteca.")
             st.rerun()
 
-    # QR con la URL fija de la app
     st.sidebar.markdown("---")
-    st.sidebar.subheader("📱 Acceso Móvil / QR")
     try:
-        qr_buf = generate_qr_code_bytes(APP_URL)
-        st.sidebar.image(qr_buf, caption="Escanea para abrir esta versión", use_container_width=True)
-        st.sidebar.markdown(f"[🔗 Enlace Directo]({APP_URL})")
+        st.sidebar.image(generate_qr_code_bytes(APP_URL), caption="QR Acceso Directo", use_container_width=True)
     except Exception:
-        st.sidebar.markdown(f"**URL:** {APP_URL}")
+        pass
+
+    avail_freqs = collect_chain_frequencies(st.session_state.stages)
 
     # --- PESTAÑAS PRINCIPALES ---
-    tab_sim, tab_lib = st.tabs(["📡 Simulador de Cascada", "📚 Biblioteca de Componentes (Base de Datos)"])
+    tab_sim, tab_fresp, tab_lib = st.tabs([
+        "📡 Simulador de Cascada",
+        "📈 Respuesta en Frecuencia",
+        "📚 Biblioteca de Componentes (Tablas por Frecuencia)",
+    ])
 
-    with tab_lib:
-        st.subheader("📚 Gestión de Biblioteca de Componentes RF")
-        st.caption(
-            "Crea, edita o elimina modelos guardados. Recuerda descargar `components_library.json` "
-            "si deseas respaldarlo o subirlo a GitHub para que los cambios sean permanentes en la nube."
-        )
-
-        col_io1, col_io2 = st.columns(2)
-        with col_io1:
-            lib_json_bytes = json.dumps(st.session_state.library, indent=2, ensure_ascii=False).encode("utf-8")
-            st.download_button(
-                label="📥 Descargar Biblioteca (components_library.json)",
-                data=lib_json_bytes,
-                file_name="components_library.json",
-                mime="application/json",
-                use_container_width=True,
-            )
-        with col_io2:
-            uploaded_lib = st.file_uploader("Cargar/Restaurar Biblioteca (.json):", type=["json"], key="upload_lib_json")
-            if uploaded_lib is not None and st.button("🔄 Reemplazar Biblioteca con JSON", use_container_width=True):
-                try:
-                    loaded_data = json.loads(uploaded_lib.getvalue().decode("utf-8"))
-                    if isinstance(loaded_data, list):
-                        st.session_state.library = loaded_data
-                        save_library_to_disk(st.session_state.library)
-                        st.success(f"✅ Biblioteca actualizada con {len(loaded_data)} componentes.")
-                        st.rerun()
-                    else:
-                        st.error("El archivo JSON debe ser una lista de componentes.")
-                except Exception as e:
-                    st.error(f"Error al leer JSON: {e}")
-
-        st.markdown("---")
-        st.markdown("### 📋 Componentes Almacenados")
-        if st.session_state.library:
-            df_lib = pd.DataFrame(st.session_state.library).drop(columns=["id"], errors="ignore")
-            st.dataframe(df_lib, use_container_width=True)
-
-            st.markdown("---")
-            st.markdown("### ✏️ Editar o Eliminar Componente Existente")
-            edit_idx = st.selectbox(
-                "Selecciona el componente a editar o eliminar:",
-                options=list(range(len(st.session_state.library))),
-                format_func=lambda idx: f"{st.session_state.library[idx]['name']} | PN: {st.session_state.library[idx].get('pn', 'N/A')} ({st.session_state.library[idx]['type']})",
-                key="edit_lib_sel",
-            )
-            sel_item = st.session_state.library[edit_idx]
-            sel_id = sel_item.get("id", f"idx_{edit_idx}")
-            type_idx = COMPONENT_TYPES.index(sel_item["type"]) if sel_item["type"] in COMPONENT_TYPES else 0
-
-            with st.form(f"form_edit_comp_{sel_id}"):
-                ec1, ec2, ec3 = st.columns(3)
-                e_name = ec1.text_input("Nombre:", value=sel_item["name"])
-                e_pn = ec2.text_input("Part Number (PN):", value=sel_item.get("pn", "N/A"))
-                e_type = ec3.selectbox("Tipo:", options=COMPONENT_TYPES, index=type_idx)
-
-                ep1, ep2, ep3, ep4, ep5, ep6 = st.columns(6)
-                e_gain = ep1.number_input("G (dB):", value=float(sel_item["gain_db"]), step=0.5)
-                e_nf = ep2.number_input("NF (dB):", value=float(sel_item["nf_db"]), min_value=0.0, step=0.1)
-                e_op1 = ep3.number_input("OP1dB (dBm):", value=float(sel_item.get("op1db_dbm", 30.0)), step=1.0)
-                e_oip3 = ep4.number_input("OIP3 (dBm):", value=float(sel_item.get("oip3_dbm", 249.0)), step=1.0)
-                e_oip2 = ep5.number_input("OIP2 (dBm):", value=float(sel_item.get("oip2_dbm", 249.0)), step=1.0)
-                e_opmax = ep6.number_input("OPmax (dBm):", value=float(sel_item.get("opmax_dbm", 249.0)), step=1.0)
-
-                b_col1, b_col2 = st.columns(2)
-                save_edit = b_col1.form_submit_button("💾 Guardar Cambios en Componente", type="primary", use_container_width=True)
-                delete_item = b_col2.form_submit_button("🗑️ Eliminar Componente", use_container_width=True)
-
-                if save_edit:
-                    fg, fnf = float(e_gain), float(e_nf)
-                    if is_passive_component(e_type, e_name):
-                        fg = -abs(fg)
-                        fnf = abs(fg)
-                    st.session_state.library[edit_idx] = {
-                        "id": sel_id,
-                        "name": e_name.strip() if e_name.strip() else sel_item["name"],
-                        "pn": e_pn.strip() if e_pn.strip() else "N/A",
-                        "type": e_type,
-                        "gain_db": fg,
-                        "nf_db": fnf,
-                        "op1db_dbm": float(e_op1),
-                        "oip3_dbm": float(e_oip3),
-                        "oip2_dbm": float(e_oip2),
-                        "opmax_dbm": float(e_opmax),
-                    }
-                    save_library_to_disk(st.session_state.library)
-                    st.success(f"✅ '{e_name}' actualizada correctamente.")
-                    st.rerun()
-
-                if delete_item:
-                    removed = st.session_state.library.pop(edit_idx)
-                    save_library_to_disk(st.session_state.library)
-                    st.warning(f"🗑️ Eliminado: {removed['name']}")
-                    st.rerun()
-        else:
-            st.info("No hay componentes en la biblioteca.")
-
-        st.markdown("---")
-        st.markdown("### ➕ Crear Nuevo Componente en la Biblioteca")
-        with st.form("form_new_component", clear_on_submit=True):
-            fc1, fc2, fc3 = st.columns(3)
-            new_name = fc1.text_input("Nombre del Componente:", placeholder="Ej: LNA WLA611")
-            new_pn = fc2.text_input("Part Number (PN) / Modelo:", placeholder="Ej: WLA611")
-            new_type = fc3.selectbox("Tipo de Componente:", options=COMPONENT_TYPES, index=0)
-
-            fp1, fp2, fp3, fp4, fp5, fp6 = st.columns(6)
-            new_gain = fp1.number_input("Ganancia G (dB):", value=20.0, step=0.5)
-            new_nf = fp2.number_input("NF (dB):", value=2.0, min_value=0.0, step=0.1)
-            new_op1 = fp3.number_input("OP1dB (dBm):", value=18.0, step=1.0)
-            new_oip3 = fp4.number_input("OIP3 (dBm):", value=30.0, step=1.0)
-            new_oip2 = fp5.number_input("OIP2 (dBm):", value=50.0, step=1.0)
-            new_opmax = fp6.number_input("OPmax (dBm):", value=249.0, step=1.0)
-
-            if st.form_submit_button("💾 Guardar en Biblioteca", type="primary"):
-                if not new_name.strip():
-                    st.error("Debes ingresar un nombre para el componente.")
-                else:
-                    fg, fnf = float(new_gain), float(new_nf)
-                    if is_passive_component(new_type, new_name):
-                        fg = -abs(fg)
-                        fnf = abs(fg)
-                    new_item = {
-                        "id": f"lib_{str(uuid.uuid4())[:8]}",
-                        "name": new_name.strip(),
-                        "pn": new_pn.strip() if new_pn.strip() else "N/A",
-                        "type": new_type,
-                        "gain_db": fg,
-                        "nf_db": fnf,
-                        "op1db_dbm": float(new_op1),
-                        "oip3_dbm": float(new_oip3),
-                        "oip2_dbm": float(new_oip2),
-                        "opmax_dbm": float(new_opmax),
-                    }
-                    st.session_state.library.append(new_item)
-                    save_library_to_disk(st.session_state.library)
-                    st.success(f"✅ **{new_item['name']}** guardado en la biblioteca.")
-                    st.rerun()
-
+    # ==========================================================
+    # PESTAÑA 1: SIMULADOR DE CASCADA
+    # ==========================================================
     with tab_sim:
-        _, temp_summary = compute_cascade(
-            st.session_state.stages, b_rf_mhz, b_video_mhz, snr_min_db, pin_rf_dbm, temp_kelvin, f_calc_ghz
+        sync_views = st.toggle(
+            "🔗 Sincronizar frecuencia entre Diagrama, Métricas Clave y Gráfica de Cascada",
+            value=st.session_state["sync_freq_views"],
         )
-        is_saturated_list = temp_summary.get("is_saturated", [False] * len(st.session_state.stages))
+        st.session_state["sync_freq_views"] = sync_views
 
-        st.subheader(
-            f"🧩 Diagrama Esquemático [f_calc = {f_calc_ghz:.3f} GHz | B_RF = {b_rf_mhz:,.1f} MHz | T = {temp_kelvin:.1f} K]"
-        )
-        render_block_diagram(st.session_state.stages, is_saturated_list, f_calc_ghz, b_rf_mhz, temp_kelvin)
+        st.subheader("🧩 Diagrama Esquemático de la Cadena")
+        f_diag = frequency_selector_widget("Frecuencia del Diagrama", "diag_f", avail_freqs, sync_views)
+        df_diag, sum_diag = compute_cascade(st.session_state.stages, b_rf_mhz, b_video_mhz, snr_min_db, pin_rf_dbm, temp_kelvin, f_diag)
+        if st.session_state.stages:
+            oor = [
+                f"{st.session_state.stages[i]['name']} ({st_s})"
+                for i, st_s in enumerate(sum_diag["interp_statuses"]) if "Fuera de rango" in st_s
+            ]
+            if oor:
+                st.warning(f"⚠️ **Sin extrapolación:** Las siguientes etapas están fuera de su rango de frecuencia en **{f_diag:.3f} GHz**: {', '.join(oor)}. Se usa el valor de borde más cercano.")
+            render_block_diagram(st.session_state.stages, sum_diag, f_diag, b_rf_mhz, temp_kelvin)
 
-        st.subheader("🔀 Reordenamiento y Ajuste Rápido en Cadena")
-        col_w = [0.5, 2.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.5]
-        h0, h1, h2, h3, h4, h5, h6, h7, h8, h9 = st.columns(col_w)
-        h0.markdown("**#**")
-        h1.markdown("**Nombre / PN**")
-        h2.markdown("**G (dB)**")
-        h3.markdown("**NF (dB)**")
-        h4.markdown("**OP1 / IP1**")
-        h5.markdown("**OIP3 / IIP3**")
-        h6.markdown("**OIP2 / IIP2**")
-        h7.markdown("**OPmax**")
-        h8.markdown("**Tipo**")
-        h9.markdown("**Mover / Quitar**")
+        # Gestión rápida de orden y tabla por frecuencia de cada etapa en la cadena
+        with st.expander("🔀 Reordenar, eliminar o editar tabla de frecuencias de las etapas en la cadena"):
+            for i in range(len(st.session_state.stages)):
+                stg = st.session_state.stages[i]
+                ft = normalize_freq_table(stg)
+                c1, c2, c3, c4 = st.columns([4, 1, 1, 1])
+                c1.markdown(f"**E{i + 1}: {stg['name']}** (`{stg.get('pn', 'N/A')}`) — {stg['type']} | **{len(ft)} punto(s)**")
+                if i > 0 and c2.button("⬆️", key=f"up_{stg['id']}"):
+                    st.session_state.stages[i], st.session_state.stages[i - 1] = st.session_state.stages[i - 1], st.session_state.stages[i]
+                    st.rerun()
+                if i < len(st.session_state.stages) - 1 and c3.button("⬇️", key=f"dn_{stg['id']}"):
+                    st.session_state.stages[i], st.session_state.stages[i + 1] = st.session_state.stages[i + 1], st.session_state.stages[i]
+                    st.rerun()
+                if c4.button("❌", key=f"rm_{stg['id']}"):
+                    st.session_state.stages.pop(i)
+                    st.rerun()
 
-        for i in range(len(st.session_state.stages)):
-            stg = st.session_state.stages[i]
-            stg_id = stg["id"]
-            is_stg_passive = is_passive_component(stg.get("type", ""), stg.get("name", ""))
-
-            for field_key, val in [
-                (f"name_{stg_id}", stg["name"]),
-                (f"pn_{stg_id}", stg.get("pn", "N/A")),
-                (f"g_{stg_id}", float(stg["gain_db"])),
-                (f"nf_{stg_id}", float(stg["nf_db"])),
-                (f"op1_{stg_id}", float(stg.get("op1db_dbm", 30.0))),
-                (f"oip3_{stg_id}", float(stg.get("oip3_dbm", 249.0))),
-                (f"oip2_{stg_id}", float(stg.get("oip2_dbm", 249.0))),
-                (f"opmax_{stg_id}", float(stg.get("opmax_dbm", 249.0))),
-            ]:
-                if field_key not in st.session_state:
-                    st.session_state[field_key] = val
-
-            c0, c1, c2, c3, c4, c5, c6, c7, c8, c9 = st.columns(col_w)
-            c0.markdown(f"**E{i + 1}**")
-            c1.text_input("Nombre", key=f"name_{stg_id}", label_visibility="collapsed",
-                          on_change=sync_stage_field, args=(i, "name", f"name_{stg_id}"))
-            c1.text_input("PN", key=f"pn_{stg_id}", label_visibility="collapsed",
-                          on_change=sync_stage_field, args=(i, "pn", f"pn_{stg_id}"))
-
-            if is_stg_passive:
-                st.session_state[f"nf_{stg_id}"] = float(abs(stg["gain_db"]))
-                c2.number_input("G", key=f"g_{stg_id}", label_visibility="collapsed",
-                                on_change=sync_stage_field, args=(i, "gain_db", f"g_{stg_id}", True))
-                c3.number_input("NF", key=f"nf_{stg_id}", disabled=True, label_visibility="collapsed")
-            else:
-                c2.number_input("G", key=f"g_{stg_id}", label_visibility="collapsed",
-                                on_change=sync_stage_field, args=(i, "gain_db", f"g_{stg_id}", False))
-                c3.number_input("NF", min_value=0.0, key=f"nf_{stg_id}", label_visibility="collapsed",
-                                on_change=sync_stage_field, args=(i, "nf_db", f"nf_{stg_id}", False))
-
-            c4.number_input("OP1", key=f"op1_{stg_id}", label_visibility="collapsed",
-                            on_change=sync_stage_field, args=(i, "op1db_dbm", f"op1_{stg_id}"))
-            c4.caption(f"IP1: {stg['op1db_dbm'] - stg['gain_db']:+.1f}dBm")
-
-            c5.number_input("OIP3", key=f"oip3_{stg_id}", label_visibility="collapsed",
-                            on_change=sync_stage_field, args=(i, "oip3_dbm", f"oip3_{stg_id}"))
-            c5.caption(f"IIP3: {stg['oip3_dbm'] - stg['gain_db']:+.1f}dBm")
-
-            c6.number_input("OIP2", key=f"oip2_{stg_id}", label_visibility="collapsed",
-                            on_change=sync_stage_field, args=(i, "oip2_dbm", f"oip2_{stg_id}"))
-            c6.caption(f"IIP2: {stg['oip2_dbm'] - stg['gain_db']:+.1f}dBm")
-
-            c7.number_input("OPmax", key=f"opmax_{stg_id}", label_visibility="collapsed",
-                            on_change=sync_stage_field, args=(i, "opmax_dbm", f"opmax_{stg_id}"))
-
-            tag_color = "#4FD1C5" if is_stg_passive else "#F6AD55"
-            tag_label = "Pasivo" if is_stg_passive else "Activo"
-            c8.markdown(f"<span style='font-size:11px;color:{tag_color}'>[{tag_label}]<br>{stg['type']}</span>",
-                        unsafe_allow_html=True)
-
-            btn1, btn2, btn3 = c9.columns(3)
-            if i > 0 and btn1.button("⬅️", key=f"up_{stg_id}", help="Mover hacia Antena"):
-                st.session_state.stages[i], st.session_state.stages[i - 1] = st.session_state.stages[i - 1], st.session_state.stages[i]
-                st.rerun()
-            if i < len(st.session_state.stages) - 1 and btn2.button("➡️", key=f"down_{stg_id}", help="Mover hacia Salida"):
-                st.session_state.stages[i], st.session_state.stages[i + 1] = st.session_state.stages[i + 1], st.session_state.stages[i]
-                st.rerun()
-            if btn3.button("❌", key=f"del_{stg_id}", help="Eliminar etapa"):
-                st.session_state.stages.pop(i)
-                st.rerun()
-
-        if st.session_state.get("warn_passive_gain", False):
-            st.warning("⚠️ En componentes pasivas la ganancia se forzó a negativa (-X.X dB) y NF = |G|.")
-            st.session_state["warn_passive_gain"] = False
-
-        if st.button("🗑️ Vaciar Toda la Cadena"):
-            st.session_state.stages = []
-            st.rerun()
+                edited_df = st.data_editor(
+                    pd.DataFrame(ft),
+                    num_rows="dynamic",
+                    use_container_width=True,
+                    key=f"stg_ft_{stg['id']}",
+                    column_config={
+                        "freq_ghz": st.column_config.NumberColumn("Frec (GHz)", format="%.3f"),
+                        "gain_db": st.column_config.NumberColumn("G (dB)", format="%.2f"),
+                        "nf_db": st.column_config.NumberColumn("NF (dB)", format="%.2f"),
+                        "op1db_dbm": st.column_config.NumberColumn("OP1dB (dBm)", format="%.2f"),
+                        "oip3_dbm": st.column_config.NumberColumn("OIP3 (dBm)", format="%.2f"),
+                        "oip2_dbm": st.column_config.NumberColumn("OIP2 (dBm)", format="%.2f"),
+                        "opmax_dbm": st.column_config.NumberColumn("OPmax (dBm)", format="%.2f"),
+                    },
+                )
+                if st.button(f"💾 Aplicar tabla a E{i + 1}", key=f"save_stg_ft_{stg['id']}"):
+                    rows = edited_df.dropna(subset=["freq_ghz", "gain_db"]).to_dict("records")
+                    stg["freq_table"] = normalize_freq_table({**stg, "freq_table": rows})
+                    st.success(f"Tabla de E{i + 1} actualizada.")
+                    st.rerun()
 
         if not st.session_state.stages:
-            st.info("La cadena está vacía. Selecciona componentes desde la barra lateral para agregar.")
-            return
-
-        results_df, summary = compute_cascade(
-            st.session_state.stages, b_rf_mhz, b_video_mhz, snr_min_db, pin_rf_dbm, temp_kelvin, f_calc_ghz
-        )
-
-        st.markdown("---")
-        st.subheader(f"📌 Métricas Clave [@ f_calc = {f_calc_ghz:.3f} GHz | B_RF = {b_rf_mhz:,.1f} MHz | T = {temp_kelvin:.1f} K]")
-
-        if any(summary["is_saturated"]):
-            sat_names = [results_df.loc[i, "Etapa"] for i, sat in enumerate(summary["is_saturated"]) if sat]
-            st.error(
-                f"🚨 **SATURACIÓN / LIMITACIÓN:** Con Pin = {pin_rf_dbm} dBm recortan: **{', '.join(sat_names)}**. "
-                f"Potencia real de salida: **{summary['sig_real_dbm'][-1]:.1f} dBm**."
-            )
+            st.info("La cadena está vacía.")
         else:
-            st.success(f"✅ **Operación Lineal:** Sin compresión ni recorte para Pin = {pin_rf_dbm} dBm.")
+            st.markdown("---")
+            st.subheader("📌 Métricas Clave")
+            f_met = frequency_selector_widget("Frecuencia para Métricas Clave", "met_f", avail_freqs, sync_views)
+            df_met, sum_met = compute_cascade(st.session_state.stages, b_rf_mhz, b_video_mhz, snr_min_db, pin_rf_dbm, temp_kelvin, f_met)
 
-        m1, m2, m3, m4, m5 = st.columns(5)
-        m1.metric("Frec. Operación", f"{f_calc_ghz:.3f} GHz")
-        m2.metric("B_RF", f"{b_rf_mhz:,.1f} MHz")
-        m3.metric("Ganancia Total", f"{summary['total_gain_db']:.2f} dB")
-        m4.metric("NF Friis Total", f"{summary['total_nf_db']:.2f} dB")
-        m5.metric("I-P1dB Calc Acum", f"{summary['total_ip1db_dbm']:.1f} dBm")
+            m1, m2, m3, m4, m5 = st.columns(5)
+            m1.metric("Frecuencia", f"{f_met:.3f} GHz")
+            m2.metric("Ganancia Total", f"{sum_met['total_gain_db']:.2f} dB")
+            m3.metric("NF Friis Total", f"{sum_met['total_nf_db']:.2f} dB")
+            m4.metric("MDS (RF)", f"{sum_met['mds_rf_dbm']:.1f} dBm")
+            m5.metric("TSS (DLVA)", f"{sum_met['tss_video_dbm']:.1f} dBm")
 
-        m6, m7, m8, m9, m10 = st.columns(5)
-        m6.metric("O-P1dB Salida", f"{summary['total_op1db_dbm']:.1f} dBm")
-        m7.metric("OIP3 Salida", f"{summary['total_oip3_dbm']:.1f} dBm")
-        m8.metric("OIP2 Salida", f"{summary['total_oip2_dbm']:.1f} dBm")
-        m9.metric("MDS (RF)", f"{summary['mds_rf_dbm']:.1f} dBm")
-        m10.metric("TSS (DLVA)", f"{summary['tss_video_dbm']:.1f} dBm")
+            m6, m7, m8, m9, m10 = st.columns(5)
+            m6.metric("IP1dB Acum", f"{sum_met['total_ip1db_dbm']:.1f} dBm")
+            m7.metric("OP1dB Salida", f"{sum_met['total_op1db_dbm']:.1f} dBm")
+            m8.metric("OIP3 Salida", f"{sum_met['total_oip3_dbm']:.1f} dBm")
+            m9.metric("SFDR", f"{sum_met['sfdr_db']:.1f} dB")
+            m10.metric("IDR", f"{sum_met['idr_db']:.1f} dB")
 
-        st.markdown("---")
-        st.subheader("📈 Gráfica de Cascada")
-        param_options = {
-            "Psig": {"col": "Psig Lineal [dBm]", "y_label": "Nivel de Señal de RF (dBm)", "color": "#29B6F6", "unit": "dBm"},
-            "Psig Real (Sat)": {"col": "Psig Real (Sat) [dBm]", "y_label": "Señal Real con Saturación (dBm)", "color": "#00E676", "unit": "dBm"},
-            "NF Friis": {"col": "NF Acum Friis [dB]", "y_label": "Figura de Ruido Acumulada Friis (dB)", "color": "#FF5252", "unit": "dB"},
-            "NF Etapa": {"col": "NF Etapa [dB]", "y_label": "NF Nominal Etapa (dB)", "color": "#FF7A00", "unit": "dB"},
-            "Gain": {"col": "Gain Acum [dB]", "y_label": "Ganancia Acumulada (dB)", "color": "#00E676", "unit": "dB"},
-            "OIP2": {"col": "OIP2 Acum [dBm]", "y_label": "OIP2 Acumulado (dBm)", "color": "#E040FB", "unit": "dBm"},
-            "OIP3": {"col": "OIP3 Acum [dBm]", "y_label": "OIP3 Acumulado (dBm)", "color": "#AB47BC", "unit": "dBm"},
-            "Pnoise": {"col": "Pnoise [dBm]", "y_label": "Piso de Ruido (dBm)", "color": "#90A4AE", "unit": "dBm"},
-            "SNR": {"col": "SNR Lineal [dB]", "y_label": "SNR (dB)", "color": "#FFD600", "unit": "dB"},
-            "SNR Real (Sat)": {"col": "SNR Real (Sat) [dB]", "y_label": "SNR Real con Saturación (dB)", "color": "#00E676", "unit": "dB"},
-            "OP1db": {"col": "OP1 Acum [dBm]", "y_label": "OP1dB Acumulado (dBm)", "color": "#FF9800", "unit": "dBm"},
-            "PMaxLimited": {"col": "PMaxLimited [dBm]", "y_label": "Potencia Máxima Limitada (dBm)", "color": "#D50000", "unit": "dBm"},
-        }
+            st.markdown("---")
+            st.subheader("📈 Gráfica de Cascada")
+            f_plt = frequency_selector_widget("Frecuencia para Gráfica de Cascada", "plt_f", avail_freqs, sync_views)
+            df_plt, sum_plt = compute_cascade(st.session_state.stages, b_rf_mhz, b_video_mhz, snr_min_db, pin_rf_dbm, temp_kelvin, f_plt)
 
-        selected_param = st.selectbox("Parámetro a graficar:", options=list(param_options.keys()), index=0)
-        param_info = param_options[selected_param]
-        stage_names = [f"E{i + 1}: {s['name']}" for i, s in enumerate(st.session_state.stages)]
-        y_values = results_df[param_info["col"]].values
+            param_options = {
+                "Psig": ("Psig Lineal [dBm]", "Nivel de Señal (dBm)", "#29B6F6"),
+                "Psig Real (Sat)": ("Psig Real (Sat) [dBm]", "Señal Real Saturada (dBm)", "#00E676"),
+                "NF Friis": ("NF Acum Friis [dB]", "NF Acumulada Friis (dB)", "#FF5252"),
+                "Gain": ("Gain Acum [dB]", "Ganancia Acumulada (dB)", "#00E676"),
+                "SNR": ("SNR Lineal [dB]", "SNR (dB)", "#FFD600"),
+                "OIP3": ("OIP3 Acum [dBm]", "OIP3 Acumulado (dBm)", "#AB47BC"),
+                "OIP2": ("OIP2 Acum [dBm]", "OIP2 Acumulado (dBm)", "#E040FB"),
+                "Pnoise": ("Pnoise [dBm]", "Piso de Ruido (dBm)", "#90A4AE"),
+            }
+            sel_p = st.selectbox("Parámetro a graficar:", list(param_options.keys()), index=0)
+            col_name, y_lbl, clr = param_options[sel_p]
+            xs = [f"E{i + 1}: {s['name']}" for i, s in enumerate(st.session_state.stages)]
+            ys = df_plt[col_name].values
 
-        fig = go.Figure()
-        fig.add_trace(go.Scatter(
-            x=stage_names, y=y_values, mode="lines+markers+text",
-            name="Psig Lineal" if selected_param == "Psig" else selected_param,
-            text=[f"{v:.1f} {param_info['unit']}" for v in y_values], textposition="top center",
-            marker=dict(size=12, color=param_info["color"], line=dict(width=2, color="#FFFFFF")),
-            line=dict(color=param_info["color"], width=3),
-        ))
-        if selected_param == "Psig":
-            fig.add_trace(go.Scatter(
-                x=stage_names, y=results_df["Psig Real (Sat) [dBm]"], mode="lines+markers+text",
-                name="Psig Real (con Saturación)",
-                text=[f"{v:.1f}" for v in results_df["Psig Real (Sat) [dBm]"]], textposition="bottom center",
-                marker=dict(size=10, color="#00E676", symbol="diamond"),
-                line=dict(color="#00E676", width=3),
-            ))
-            fig.add_trace(go.Scatter(
-                x=stage_names, y=results_df["OP1 Acum [dBm]"], mode="lines+markers",
-                name="Límite OP1dB Salida", line=dict(color="#FF9800", width=2, dash="dash"),
-            ))
-            fig.add_trace(go.Scatter(
-                x=stage_names, y=results_df["IP1dB Entrada [dBm]"], mode="lines+markers",
-                name="IP1dB Entrada (Etapa)", line=dict(color="#E53E3E", width=2, dash="dot"),
-            ))
-            fig.add_trace(go.Scatter(
-                x=stage_names, y=results_df["Pnoise [dBm]"], mode="lines",
-                name="Piso Ruido Pnoise", line=dict(color="#90A4AE", width=2, dash="dot"),
-            ))
-        if selected_param == "SNR":
-            fig.add_trace(go.Scatter(
-                x=stage_names, y=results_df["SNR Real (Sat) [dB]"], mode="lines+markers",
-                name="SNR Real (con Saturación)",
-                marker=dict(size=9, color="#00E676", symbol="diamond"),
-                line=dict(color="#00E676", width=3),
-            ))
-        if selected_param == "NF Friis":
-            fig.add_trace(go.Scatter(
-                x=stage_names, y=results_df["NF Etapa [dB]"], mode="lines+markers",
-                name="NF Nominal Etapa", line=dict(color="#FFB300", width=2, dash="dash"),
-            ))
+            fig = go.Figure()
+            fig.add_trace(go.Scatter(x=xs, y=ys, mode="lines+markers+text", name=sel_p,
+                                     text=[f"{v:.1f}" for v in ys], textposition="top center",
+                                     line=dict(color=clr, width=3), marker=dict(size=10)))
+            if sel_p == "Psig":
+                fig.add_trace(go.Scatter(x=xs, y=df_plt["Psig Real (Sat) [dBm]"], mode="lines+markers",
+                                         name="Psig Real (Sat)", line=dict(color="#00E676", width=3)))
+                fig.add_trace(go.Scatter(x=xs, y=df_plt["OP1 Acum [dBm]"], mode="lines+markers",
+                                         name="OP1dB Acum", line=dict(color="#FF9800", dash="dash")))
+            fig.update_layout(title=f"{y_lbl} @ {f_plt:.3f} GHz", template="plotly_dark", height=460, hovermode="x unified")
+            st.plotly_chart(fig, use_container_width=True)
 
-        fig.update_layout(
-            title=f"{param_info['y_label']} [@ {f_calc_ghz:.3f} GHz | B_RF = {b_rf_mhz:,.1f} MHz | Pin = {pin_rf_dbm} dBm]",
-            xaxis_title="Etapas del Front-End Receiver",
-            yaxis_title=param_info["y_label"],
-            hovermode="x unified",
-            template="plotly_dark",
-            height=500,
-            legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+            st.dataframe(df_plt, use_container_width=True)
+            op_params = {
+                "b_rf_mhz": b_rf_mhz, "f_calc_ghz": f_plt, "temp_kelvin": temp_kelvin,
+                "b_video_mhz": b_video_mhz, "snr_min_db": snr_min_db, "pin_rf_dbm": pin_rf_dbm,
+            }
+            ce1, ce2 = st.columns(2)
+            ce1.download_button("📥 Exportar CSV", build_enriched_csv(df_plt, op_params, sum_plt),
+                                f"cascada_fer_{f_plt:.3f}GHz.csv", "text/csv", use_container_width=True)
+            ce2.download_button("📊 Exportar Excel (.xlsx)", build_excel_report(df_plt, op_params, sum_plt),
+                                f"cascada_fer_{f_plt:.3f}GHz.xlsx",
+                                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", use_container_width=True)
+
+    # ==========================================================
+    # PESTAÑA 2: RESPUESTA EN FRECUENCIA
+    # ==========================================================
+    with tab_fresp:
+        st.subheader("📈 Respuesta en Frecuencia de la Cadena RF")
+        if not st.session_state.stages:
+            st.info("Agrega al menos una etapa a la cadena para ver su respuesta en frecuencia.")
+        else:
+            metric_map = {
+                "Ganancia Acumulada [dB]": "Gain Acum [dB]",
+                "NF Acumulada Friis [dB]": "NF Acum Friis [dB]",
+                "Psig Lineal [dBm]": "Psig Lineal [dBm]",
+                "Psig Real (Sat) [dBm]": "Psig Real (Sat) [dBm]",
+                "SNR Lineal [dB]": "SNR Lineal [dB]",
+                "SNR Real (Sat) [dB]": "SNR Real (Sat) [dB]",
+                "OIP3 Acum [dBm]": "OIP3 Acum [dBm]",
+                "OIP2 Acum [dBm]": "OIP2 Acum [dBm]",
+                "OP1 Acum [dBm]": "OP1 Acum [dBm]",
+                "Pnoise [dBm]": "Pnoise [dBm]",
+                "PMaxLimited [dBm]": "PMaxLimited [dBm]",
+            }
+            stage_labels = [f"E{i + 1}: {s['name']}" for i, s in enumerate(st.session_state.stages)]
+
+            rc1, rc2, rc3 = st.columns([2, 2, 1])
+            sel_metrics = rc1.multiselect(
+                "1. Métrica(s) a graficar:",
+                options=list(metric_map.keys()),
+                default=["Ganancia Acumulada [dB]", "NF Acumulada Friis [dB]"],
+            )
+            sel_stages = rc2.multiselect(
+                "2. Etapa(s) de interés:",
+                options=stage_labels,
+                default=[stage_labels[-1]],
+            )
+            show_markers = rc3.checkbox("Mostrar valores", value=True)
+
+            if sel_metrics and sel_stages:
+                records = []
+                for f in avail_freqs:
+                    df_f, _ = compute_cascade(st.session_state.stages, b_rf_mhz, b_video_mhz, snr_min_db, pin_rf_dbm, temp_kelvin, f)
+                    for stg_lbl in sel_stages:
+                        idx = stage_labels.index(stg_lbl)
+                        row = df_f.iloc[idx]
+                        rec = {"Frecuencia [GHz]": f, "Etapa": stg_lbl, "Origen Dato": row["Origen Dato"]}
+                        for m_lbl in sel_metrics:
+                            rec[m_lbl] = row[metric_map[m_lbl]]
+                        records.append(rec)
+
+                df_resp = pd.DataFrame(records)
+                fig_f = go.Figure()
+                for stg_lbl in sel_stages:
+                    sub = df_resp[df_resp["Etapa"] == stg_lbl]
+                    for m_lbl in sel_metrics:
+                        mode = "lines+markers+text" if show_markers else "lines+markers"
+                        fig_f.add_trace(go.Scatter(
+                            x=sub["Frecuencia [GHz]"],
+                            y=sub[m_lbl],
+                            mode=mode,
+                            name=f"{m_lbl} — {stg_lbl}",
+                            text=[f"{v:.2f}" for v in sub[m_lbl]] if show_markers else None,
+                            textposition="top center",
+                            marker=dict(size=9),
+                            line=dict(width=2.5),
+                        ))
+
+                fig_f.update_layout(
+                    title="Evolución en Frecuencia de la Cadena RF",
+                    xaxis_title="Frecuencia (GHz)",
+                    yaxis_title="Valor de la Métrica",
+                    template="plotly_dark",
+                    hovermode="x unified",
+                    height=520,
+                    legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+                )
+                st.plotly_chart(fig_f, use_container_width=True)
+
+                st.dataframe(df_resp, use_container_width=True)
+
+                ec1, ec2 = st.columns(2)
+                ec1.download_button(
+                    "📥 Exportar Respuesta en Frecuencia (CSV)",
+                    df_resp.to_csv(index=False, sep=";", decimal=",").encode("utf-8-sig"),
+                    "respuesta_en_frecuencia.csv",
+                    "text/csv",
+                    use_container_width=True,
+                )
+                try:
+                    png_bytes = fig_f.to_image(format="png", width=1200, height=600)
+                    ec2.download_button(
+                        "🖼️ Exportar Gráfico (PNG)",
+                        png_bytes,
+                        "respuesta_en_frecuencia.png",
+                        "image/png",
+                        use_container_width=True,
+                    )
+                except Exception:
+                    ec2.info("Para descargar PNG directo instala `kaleido` (o usa el ícono 📷 del gráfico).")
+            else:
+                st.info("Selecciona al menos una métrica y una etapa.")
+
+    # ==========================================================
+    # PESTAÑA 3: BIBLIOTECA DE COMPONENTES
+    # ==========================================================
+    with tab_lib:
+        st.subheader("📚 Biblioteca de Componentes con Tablas por Frecuencia")
+        col_io1, col_io2 = st.columns(2)
+        col_io1.download_button(
+            "📥 Descargar Biblioteca completa (components_library.json)",
+            json.dumps(st.session_state.library, indent=2, ensure_ascii=False).encode("utf-8"),
+            "components_library.json", "application/json", use_container_width=True,
         )
-        st.plotly_chart(fig, use_container_width=True)
+        up_lib = col_io2.file_uploader("Cargar/Restaurar Biblioteca (.json):", type=["json"])
+        if up_lib is not None and col_io2.button("🔄 Reemplazar Biblioteca", use_container_width=True):
+            loaded = json.loads(up_lib.getvalue().decode("utf-8"))
+            if isinstance(loaded, list):
+                for it in loaded:
+                    it["freq_table"] = normalize_freq_table(it)
+                st.session_state.library = loaded
+                save_library_to_disk(st.session_state.library)
+                st.success("✅ Biblioteca cargada.")
+                st.rerun()
 
-        st.markdown("---")
-        st.subheader("📑 Tabla Resumen y Exportación")
-        st.dataframe(results_df, use_container_width=True)
+        if st.session_state.library:
+            sel_i = st.selectbox(
+                "Selecciona un componente para ver/editar su tabla de frecuencias:",
+                options=list(range(len(st.session_state.library))),
+                format_func=lambda idx: f"{st.session_state.library[idx]['name']} | PN: {st.session_state.library[idx].get('pn', 'N/A')} ({st.session_state.library[idx]['type']})",
+            )
+            item = st.session_state.library[sel_i]
+            ft = normalize_freq_table(item)
 
-        op_params_dict = {
-            "b_rf_mhz": b_rf_mhz,
-            "f_calc_ghz": f_calc_ghz,
-            "temp_kelvin": temp_kelvin,
-            "b_video_mhz": b_video_mhz,
-            "snr_min_db": snr_min_db,
-            "pin_rf_dbm": pin_rf_dbm,
-        }
-        col_exp1, col_exp2 = st.columns(2)
-        with col_exp1:
-            st.download_button(
-                label="📥 Exportar Tabla + Parámetros + Métricas (CSV)",
-                data=build_enriched_csv(results_df, op_params_dict, summary),
-                file_name=f"cascada_fer_{f_calc_ghz:.3f}GHz_{temp_kelvin:.0f}K.csv",
-                mime="text/csv",
+            lc1, lc2, lc3 = st.columns(3)
+            e_name = lc1.text_input("Nombre:", value=item["name"], key=f"lib_n_{item['id']}")
+            e_pn = lc2.text_input("PN:", value=item.get("pn", "N/A"), key=f"lib_p_{item['id']}")
+            t_idx = COMPONENT_TYPES.index(item["type"]) if item["type"] in COMPONENT_TYPES else 0
+            e_type = lc3.selectbox("Tipo:", COMPONENT_TYPES, index=t_idx, key=f"lib_t_{item['id']}")
+
+            st.markdown("#### Tabla editable (frecuencia | parámetros)")
+            edited_lib_df = st.data_editor(
+                pd.DataFrame(ft),
+                num_rows="dynamic",
+                use_container_width=True,
+                key=f"lib_ft_{item['id']}",
+                column_config={
+                    "freq_ghz": st.column_config.NumberColumn("Frec (GHz)", format="%.3f"),
+                    "gain_db": st.column_config.NumberColumn("G (dB)", format="%.2f"),
+                    "nf_db": st.column_config.NumberColumn("NF (dB)", format="%.2f"),
+                    "op1db_dbm": st.column_config.NumberColumn("OP1dB (dBm)", format="%.2f"),
+                    "oip3_dbm": st.column_config.NumberColumn("OIP3 (dBm)", format="%.2f"),
+                    "oip2_dbm": st.column_config.NumberColumn("OIP2 (dBm)", format="%.2f"),
+                    "opmax_dbm": st.column_config.NumberColumn("OPmax (dBm)", format="%.2f"),
+                },
+            )
+
+            bc1, bc2, bc3 = st.columns(3)
+            if bc1.button("💾 Guardar Cambios del Componente", type="primary", use_container_width=True):
+                rows = edited_lib_df.dropna(subset=["freq_ghz", "gain_db"]).to_dict("records")
+                updated = {
+                    **item,
+                    "name": e_name.strip() or item["name"],
+                    "pn": e_pn.strip() or "N/A",
+                    "type": e_type,
+                }
+                updated["freq_table"] = normalize_freq_table({**updated, "freq_table": rows})
+                st.session_state.library[sel_i] = updated
+                save_library_to_disk(st.session_state.library)
+                st.success("✅ Componente actualizado.")
+                st.rerun()
+
+            bc2.download_button(
+                "📥 Exportar Tabla (CSV)",
+                pd.DataFrame(ft).to_csv(index=False, sep=";", decimal=",").encode("utf-8-sig"),
+                f"{e_pn}_freq_table.csv",
+                "text/csv",
                 use_container_width=True,
             )
-        with col_exp2:
-            st.download_button(
-                label="📊 Exportar Reporte Completo con Gráficas (Excel .xlsx)",
-                data=build_excel_report(results_df, op_params_dict, summary),
-                file_name=f"cascada_fer_{f_calc_ghz:.3f}GHz_{temp_kelvin:.0f}K.xlsx",
-                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                use_container_width=True,
+
+            if bc3.button("🗑️ Eliminar Componente", use_container_width=True):
+                st.session_state.library.pop(sel_i)
+                save_library_to_disk(st.session_state.library)
+                st.rerun()
+
+            st.markdown("#### Importar tabla desde CSV, Excel (.xlsx) o Touchstone (.s2p)")
+            up_ft = st.file_uploader(
+                f"Cargar archivo de frecuencias para {e_name}:",
+                type=["csv", "xlsx", "xls", "s2p"],
+                key=f"up_ft_{item['id']}",
             )
+            if up_ft is not None and st.button("🔄 Importar y reemplazar tabla", key=f"btn_imp_{item['id']}"):
+                try:
+                    new_rows = parse_freq_table_upload(up_ft, e_type, e_name, ft[0])
+                    st.session_state.library[sel_i]["freq_table"] = new_rows
+                    save_library_to_disk(st.session_state.library)
+                    st.success(f"✅ {len(new_rows)} puntos importados desde `{up_ft.name}`.")
+                    st.rerun()
+                except Exception as e:
+                    st.error(f"Error al importar archivo: {e}")
 
 
 if __name__ == "__main__":
