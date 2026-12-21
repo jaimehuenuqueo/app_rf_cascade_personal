@@ -1013,6 +1013,35 @@ def init_session_state():
     if "stages" not in st.session_state:
         st.session_state.stages = [make_stage_from_dict(item) for item in st.session_state.library]
 
+def add_avg_annotation(fig: go.Figure, entries: list, freq_min: float, freq_max: float):
+    """
+    Agrega una anotación discreta en el gráfico Plotly con el promedio aritmético (en dB/dBm)
+    de cada curva graficada, excluyendo valores NaN.
+    entries: lista de tuplas (etiqueta_curva, promedio, unidad, color_hex)
+    """
+    if not entries:
+        return
+    lines = [f"<b>Promedio ({freq_min:.3f}–{freq_max:.3f} GHz)</b>"]
+    for label, avg_val, unit, color in entries:
+        lines.append(
+            f"<span style='color:{color};'>●</span> {label}: <b>{avg_val:.2f} {unit}</b>"
+        )
+    fig.add_annotation(
+        xref="paper",
+        yref="paper",
+        x=0.01,
+        y=0.98,
+        xanchor="left",
+        yanchor="top",
+        align="left",
+        text="<br>".join(lines),
+        showarrow=False,
+        font=dict(size=10, color="#E2E8F0"),
+        bgcolor="rgba(20, 25, 35, 0.78)",
+        bordercolor="rgba(148, 163, 184, 0.45)",
+        borderwidth=1,
+        borderpad=6,
+    )
 
 def main():
     init_session_state()
@@ -1377,22 +1406,40 @@ def main():
                         })
 
                 df_resp = pd.DataFrame(records)
+                palette = [
+                    "#29B6F6", "#00E676", "#FF5252", "#FFD600",
+                    "#AB47BC", "#FF9800", "#26C6DA", "#E040FB",
+                    "#9CCC65", "#FFA726",
+                ]
+                f_min_plot = float(df_resp["Frecuencia [GHz]"].min())
+                f_max_plot = float(df_resp["Frecuencia [GHz]"].max())
+
                 fig_f = go.Figure()
+                avg_entries_resp = []
+                color_idx = 0
                 for stg_lbl in sel_stages:
                     sub = df_resp[df_resp["Etapa"] == stg_lbl]
                     for m_lbl in sel_metrics:
+                        clr = palette[color_idx % len(palette)]
+                        color_idx += 1
+                        curve_name = f"{m_lbl} — {stg_lbl}"
                         mode = "lines+markers+text" if show_markers else "lines+markers"
                         fig_f.add_trace(go.Scatter(
                             x=sub["Frecuencia [GHz]"],
                             y=sub[m_lbl],
                             mode=mode,
-                            name=f"{m_lbl} — {stg_lbl}",
+                            name=curve_name,
                             text=[f"{v:.2f}" for v in sub[m_lbl]] if show_markers else None,
                             textposition="top center",
-                            marker=dict(size=9),
-                            line=dict(width=2.5),
+                            marker=dict(size=9, color=clr),
+                            line=dict(width=2.5, color=clr),
                         ))
+                        vals_clean = pd.to_numeric(sub[m_lbl], errors="coerce").dropna()
+                        if len(vals_clean) > 0:
+                            unit = "dBm" if "dBm" in m_lbl else "dB"
+                            avg_entries_resp.append((curve_name, float(vals_clean.mean()), unit, clr))
 
+                add_avg_annotation(fig_f, avg_entries_resp, f_min_plot, f_max_plot)
                 fig_f.update_layout(
                     title="Evolución en Frecuencia de la Cadena RF",
                     xaxis_title="Frecuencia (GHz)",
@@ -1402,36 +1449,117 @@ def main():
                     height=520,
                     legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
                 )
+                # fig_f = go.Figure()
+                # for stg_lbl in sel_stages:
+                #     sub = df_resp[df_resp["Etapa"] == stg_lbl]
+                #     for m_lbl in sel_metrics:
+                #         mode = "lines+markers+text" if show_markers else "lines+markers"
+                #         fig_f.add_trace(go.Scatter(
+                #             x=sub["Frecuencia [GHz]"],
+                #             y=sub[m_lbl],
+                #             mode=mode,
+                #             name=f"{m_lbl} — {stg_lbl}",
+                #             text=[f"{v:.2f}" for v in sub[m_lbl]] if show_markers else None,
+                #             textposition="top center",
+                #             marker=dict(size=9),
+                #             line=dict(width=2.5),
+                #         ))
+                #
+                # fig_f.update_layout(
+                #     title="Evolución en Frecuencia de la Cadena RF",
+                #     xaxis_title="Frecuencia (GHz)",
+                #     yaxis_title="Valor de la Métrica",
+                #     template="plotly_dark",
+                #     hovermode="x unified",
+                #     height=520,
+                #     legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+                # )
                 st.plotly_chart(fig_f, use_container_width=True)
+
+                # # --- MEJORA 1: GRÁFICO DE SENSIBILIDAD ---
+                # st.markdown("---")
+                # st.subheader("🎯 Sensibilidad del Receptor vs. Frecuencia")
+                # df_sens = pd.DataFrame(sens_records)
+                # fig_sens = go.Figure()
+                # for stg_lbl in sel_stages:
+                #     sub_s = df_sens[df_sens["Etapa"] == stg_lbl]
+                #     mode = "lines+markers+text" if show_markers else "lines+markers"
+                #     fig_sens.add_trace(go.Scatter(
+                #         x=sub_s["Frecuencia [GHz]"],
+                #         y=sub_s["MDS (RF) [dBm]"],
+                #         mode=mode,
+                #         name=f"MDS (RF) — {stg_lbl}",
+                #         text=[f"{v:.1f}" for v in sub_s["MDS (RF) [dBm]"]] if show_markers else None,
+                #         textposition="top center",
+                #         marker=dict(size=9),
+                #         line=dict(width=2.5),
+                #     ))
+                #     fig_sens.add_trace(go.Scatter(
+                #         x=sub_s["Frecuencia [GHz]"],
+                #         y=sub_s["TSS (DLVA) [dBm]"],
+                #         mode=mode,
+                #         name=f"TSS (DLVA) — {stg_lbl}",
+                #         text=[f"{v:.1f}" for v in sub_s["TSS (DLVA) [dBm]"]] if show_markers else None,
+                #         textposition="bottom center",
+                #         marker=dict(size=8, symbol="diamond"),
+                #         line=dict(width=2.0, dash="dash"),
+                #     ))
+                # fig_sens.update_layout(
+                #     title=f"Sensibilidad del Receptor (B_RF={b_rf_mhz:,.1f} MHz | B_v={b_video_mhz:,.1f} MHz | SNR_min={snr_min_db:.1f} dB | T={temp_kelvin:.1f} K)",
+                #     xaxis_title="Frecuencia (GHz)",
+                #     yaxis_title="Sensibilidad (dBm)",
+                #     template="plotly_dark",
+                #     hovermode="x unified",
+                #     height=460,
+                #     legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+                # )
 
                 # --- MEJORA 1: GRÁFICO DE SENSIBILIDAD ---
                 st.markdown("---")
                 st.subheader("🎯 Sensibilidad del Receptor vs. Frecuencia")
                 df_sens = pd.DataFrame(sens_records)
                 fig_sens = go.Figure()
+                avg_entries_sens = []
+                s_color_idx = 0
                 for stg_lbl in sel_stages:
                     sub_s = df_sens[df_sens["Etapa"] == stg_lbl]
                     mode = "lines+markers+text" if show_markers else "lines+markers"
+
+                    clr_mds = palette[s_color_idx % len(palette)]
+                    s_color_idx += 1
+                    name_mds = f"MDS (RF) — {stg_lbl}"
                     fig_sens.add_trace(go.Scatter(
                         x=sub_s["Frecuencia [GHz]"],
                         y=sub_s["MDS (RF) [dBm]"],
                         mode=mode,
-                        name=f"MDS (RF) — {stg_lbl}",
+                        name=name_mds,
                         text=[f"{v:.1f}" for v in sub_s["MDS (RF) [dBm]"]] if show_markers else None,
                         textposition="top center",
-                        marker=dict(size=9),
-                        line=dict(width=2.5),
+                        marker=dict(size=9, color=clr_mds),
+                        line=dict(width=2.5, color=clr_mds),
                     ))
+                    mds_clean = pd.to_numeric(sub_s["MDS (RF) [dBm]"], errors="coerce").dropna()
+                    if len(mds_clean) > 0:
+                        avg_entries_sens.append((name_mds, float(mds_clean.mean()), "dBm", clr_mds))
+
+                    clr_tss = palette[s_color_idx % len(palette)]
+                    s_color_idx += 1
+                    name_tss = f"TSS (DLVA) — {stg_lbl}"
                     fig_sens.add_trace(go.Scatter(
                         x=sub_s["Frecuencia [GHz]"],
                         y=sub_s["TSS (DLVA) [dBm]"],
                         mode=mode,
-                        name=f"TSS (DLVA) — {stg_lbl}",
+                        name=name_tss,
                         text=[f"{v:.1f}" for v in sub_s["TSS (DLVA) [dBm]"]] if show_markers else None,
                         textposition="bottom center",
-                        marker=dict(size=8, symbol="diamond"),
-                        line=dict(width=2.0, dash="dash"),
+                        marker=dict(size=8, symbol="diamond", color=clr_tss),
+                        line=dict(width=2.0, dash="dash", color=clr_tss),
                     ))
+                    tss_clean = pd.to_numeric(sub_s["TSS (DLVA) [dBm]"], errors="coerce").dropna()
+                    if len(tss_clean) > 0:
+                        avg_entries_sens.append((name_tss, float(tss_clean.mean()), "dBm", clr_tss))
+
+                add_avg_annotation(fig_sens, avg_entries_sens, f_min_plot, f_max_plot)
                 fig_sens.update_layout(
                     title=f"Sensibilidad del Receptor (B_RF={b_rf_mhz:,.1f} MHz | B_v={b_video_mhz:,.1f} MHz | SNR_min={snr_min_db:.1f} dB | T={temp_kelvin:.1f} K)",
                     xaxis_title="Frecuencia (GHz)",
@@ -1441,6 +1569,7 @@ def main():
                     height=460,
                     legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
                 )
+
                 st.plotly_chart(fig_sens, use_container_width=True)
 
                 df_export = df_resp.merge(df_sens, on=["Frecuencia [GHz]", "Etapa"], how="left")
