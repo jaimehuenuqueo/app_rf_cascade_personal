@@ -1592,8 +1592,9 @@ def main():
                         "image/png",
                         use_container_width=True,
                     )
-                except Exception:
-                    ec2.info("Para PNG instala `kaleido` (o usa 📷 del gráfico).")
+                except Exception as e:
+                    #ec2.info("Para PNG instala `kaleido` (o usa 📷 del gráfico).")
+                    ec2.error(f"Error PNG: {e}")
                 try:
                     png_sens = fig_sens.to_image(format="png", width=1200, height=550)
                     ec3.download_button(
