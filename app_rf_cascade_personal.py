@@ -1,5 +1,5 @@
 """
-Simulador Personal de Cascada de RF (FER) - Versión 3.0 (+ Cable RF dB/m × Longitud)
+Simulador Personal de Cascada de RF (FER) - Versión 3.0 (+ Cable RF + Sensibilidad + Guardar/Cargar + Sync Biblioteca)
 Autor: Jaime Huenuqueo Salazar
 URL: https://apprfcascadepersonal-nf6niultcavodwtpnr2u7v.streamlit.app/
 """
@@ -26,6 +26,7 @@ st.set_page_config(
 
 APP_URL = "https://apprfcascadepersonal-nf6niultcavodwtpnr2u7v.streamlit.app/"
 LIBRARY_FILE = "components_library.json"
+CHAIN_FORMAT_VERSION = "1.0"
 K_BOLTZMANN = 1.380649e-23  # J/K
 
 COMPONENT_TYPES = [
@@ -126,7 +127,6 @@ def compute_noise_power_density_dbm_mhz(temp_kelvin):
 
 
 def normalize_freq_table(item: dict) -> list:
-    """Devuelve siempre una lista ordenada de diccionarios de frecuencia (compatible con formato antiguo escalar)."""
     raw_table = item.get("freq_table")
     is_pas = is_passive_component(item.get("type", ""), item.get("name", ""))
     is_cbl = is_cable_rf(item.get("type", ""))
@@ -205,7 +205,6 @@ def normalize_freq_table(item: dict) -> list:
 
 
 def evaluate_component_at_freq(comp: dict, freq_ghz: float) -> dict:
-    """Evalúa un componente en freq_ghz usando interpolación lineal sin extrapolación."""
     table = normalize_freq_table(comp)
     is_pas = is_passive_component(comp.get("type", ""), comp.get("name", ""))
 
@@ -483,6 +482,7 @@ def make_stage_from_dict(item: dict) -> dict:
     first = ft[0]
     stg = {
         "id": str(uuid.uuid4())[:8],
+        "lib_id": item.get("id"),
         "name": item["name"],
         "pn": item.get("pn", "N/A"),
         "type": item["type"],
@@ -497,6 +497,135 @@ def make_stage_from_dict(item: dict) -> dict:
     if is_cable_rf(item["type"]):
         stg["length_m"] = float(item.get("length_m", 1.0))
     return stg
+
+
+def sync_stages_with_library_item(stages: list, updated_item: dict) -> int:
+    """Actualiza todas las instancias en la cadena que referencien updated_item (por lib_id o PN)."""
+    count = 0
+    upd_id = updated_item.get("id")
+    upd_pn = updated_item.get("pn")
+    for stg in stages:
+        matches_id = upd_id is not None and stg.get("lib_id") == upd_id
+        matches_pn = stg.get("lib_id") is None and upd_pn and stg.get("pn") == upd_pn
+        if matches_id or matches_pn:
+            inst_len = stg.get("length_m", updated_item.get("length_m", 1.0))
+            stg["lib_id"] = upd_id
+            stg["name"] = updated_item["name"]
+            stg["pn"] = updated_item.get("pn", "N/A")
+            stg["type"] = updated_item["type"]
+            if is_cable_rf(updated_item["type"]):
+                stg["length_m"] = float(inst_len)
+                merged = {**updated_item, "length_m": float(inst_len)}
+                stg["freq_table"] = normalize_freq_table(merged)
+            else:
+                stg.pop("length_m", None)
+                stg["freq_table"] = normalize_freq_table(updated_item)
+            first = stg["freq_table"][0]
+            stg["gain_db"] = float(first["gain_db"])
+            stg["nf_db"] = float(first["nf_db"])
+            stg["op1db_dbm"] = float(first["op1db_dbm"])
+            stg["oip3_dbm"] = float(first["oip3_dbm"])
+            stg["oip2_dbm"] = float(first["oip2_dbm"])
+            stg["opmax_dbm"] = float(first["opmax_dbm"])
+            count += 1
+    return count
+
+
+def _component_signature(item: dict) -> str:
+    ft = normalize_freq_table(item)
+    payload = {
+        "name": item.get("name"),
+        "pn": item.get("pn"),
+        "type": item.get("type"),
+        "freq_table": [
+            {k: r.get(k) for k in ("freq_ghz", "il_db_per_m", "gain_db", "nf_db", "op1db_dbm", "oip3_dbm", "oip2_dbm", "opmax_dbm")}
+            for r in ft
+        ],
+    }
+    return json.dumps(payload, sort_keys=True)
+
+
+def build_chain_json_bytes() -> bytes:
+    payload = {
+        "version": CHAIN_FORMAT_VERSION,
+        "analysis_params": {
+            "b_rf_mhz": float(st.session_state["b_rf_mhz_val"]),
+            "f_calc_ghz": float(st.session_state["f_calc_val"]),
+            "temp_kelvin": float(st.session_state["temp_kelvin_val"]),
+            "b_video_mhz": float(st.session_state["b_video_val"]),
+            "snr_min_db": float(st.session_state["snr_min_val"]),
+            "pin_rf_dbm": float(st.session_state["pin_rf_val"]),
+        },
+        "view_settings": {
+            "sync_freq_views": bool(st.session_state["sync_freq_views"]),
+        },
+        "stages": st.session_state.stages,
+    }
+    return json.dumps(payload, indent=2, ensure_ascii=False).encode("utf-8")
+
+
+def validate_and_parse_chain_json(raw_bytes: bytes):
+    try:
+        data = json.loads(raw_bytes.decode("utf-8"))
+    except Exception as e:
+        raise ValueError(f"El archivo JSON está dañado o no es válido: {e}")
+
+    if not isinstance(data, dict):
+        raise ValueError("El archivo de cadena debe ser un objeto JSON.")
+    if data.get("version") != CHAIN_FORMAT_VERSION:
+        raise ValueError(
+            f"Versión de formato incompatible: '{data.get('version')}' (se esperaba '{CHAIN_FORMAT_VERSION}')."
+        )
+    if "stages" not in data or not isinstance(data["stages"], list):
+        raise ValueError("El archivo no contiene una lista válida de 'stages'.")
+    if "analysis_params" not in data or not isinstance(data["analysis_params"], dict):
+        raise ValueError("El archivo no contiene 'analysis_params'.")
+    for idx, stg in enumerate(data["stages"]):
+        if not isinstance(stg, dict) or "name" not in stg or "type" not in stg:
+            raise ValueError(f"La etapa #{idx + 1} no tiene la estructura esperada ('name', 'type').")
+    return data
+
+
+def detect_library_conflicts(loaded_stages: list, library: list) -> list:
+    lib_by_id = {it.get("id"): it for it in library if it.get("id")}
+    lib_by_pn = {it.get("pn"): it for it in library if it.get("pn")}
+    conflicts = []
+    for idx, stg in enumerate(loaded_stages):
+        lib_item = lib_by_id.get(stg.get("lib_id")) or lib_by_pn.get(stg.get("pn"))
+        if lib_item:
+            sig_file = _component_signature({**stg, "length_m": lib_item.get("length_m", stg.get("length_m", 1.0))})
+            sig_lib = _component_signature(lib_item)
+            if sig_file != sig_lib:
+                conflicts.append((idx, stg, lib_item))
+    return conflicts
+
+
+def apply_loaded_chain(data: dict, use_library_version: bool):
+    ap = data["analysis_params"]
+    st.session_state["b_rf_mhz_val"] = float(ap.get("b_rf_mhz", 850.0))
+    st.session_state["f_calc_val"] = float(ap.get("f_calc_ghz", 6.0))
+    st.session_state["temp_kelvin_val"] = float(ap.get("temp_kelvin", 290.0))
+    st.session_state["b_video_val"] = float(ap.get("b_video_mhz", 10.0))
+    st.session_state["snr_min_val"] = float(ap.get("snr_min_db", 12.0))
+    st.session_state["pin_rf_val"] = float(ap.get("pin_rf_dbm", -40.0))
+    vs = data.get("view_settings", {})
+    st.session_state["sync_freq_views"] = bool(vs.get("sync_freq_views", True))
+
+    new_stages = [dict(s) for s in data["stages"]]
+    for s in new_stages:
+        s["freq_table"] = normalize_freq_table(s)
+
+    if use_library_version:
+        lib_by_id = {it.get("id"): it for it in st.session_state.library if it.get("id")}
+        lib_by_pn = {it.get("pn"): it for it in st.session_state.library if it.get("pn")}
+        for s in new_stages:
+            lib_item = lib_by_id.get(s.get("lib_id")) or lib_by_pn.get(s.get("pn"))
+            if lib_item:
+                sync_stages_with_library_item([s], lib_item)
+
+    st.session_state.stages = new_stages
+    st.session_state["chain_dirty"] = False
+    st.session_state["pending_chain_data"] = None
 
 
 def generate_qr_code_bytes(url: str):
@@ -530,6 +659,8 @@ def compute_cascade(stages, b_rf_mhz, b_video_mhz, snr_min_db, pin_rf_dbm, temp_
     snr_stage_db = np.zeros(n)
     snr_real_db = np.zeros(n)
     pmax_limited_dbm = np.zeros(n)
+    mds_stage_dbm = np.zeros(n)
+    tss_stage_dbm = np.zeros(n)
     is_saturated = [False] * n
     interp_statuses = []
 
@@ -539,6 +670,8 @@ def compute_cascade(stages, b_rf_mhz, b_video_mhz, snr_min_db, pin_rf_dbm, temp_
     calc_iip2_list = np.zeros(n)
 
     kt0_dbm_mhz = compute_noise_power_density_dbm_mhz(temp_kelvin)
+    radicand = max(2.0 * b_rf_mhz * b_video_mhz - (b_video_mhz ** 2), 1e-6)
+    tss_term = 10.0 * np.log10(max(2.5 * b_video_mhz + 4.0 * np.sqrt(radicand), 1e-6))
 
     g_lin_cum = 1.0
     f_lin_cum = 0.0
@@ -615,6 +748,8 @@ def compute_cascade(stages, b_rf_mhz, b_video_mhz, snr_min_db, pin_rf_dbm, temp_
         noise_floor_dbm[i] = kt0_dbm_mhz + 10.0 * np.log10(b_rf_mhz) + cum_nf_db[i] + cum_gain_db[i]
         snr_stage_db[i] = sig_level_dbm[i] - noise_floor_dbm[i]
         snr_real_db[i] = sig_real_dbm[i] - noise_floor_dbm[i]
+        mds_stage_dbm[i] = kt0_dbm_mhz + 10.0 * np.log10(b_rf_mhz) + cum_nf_db[i] + snr_min_db
+        tss_stage_dbm[i] = kt0_dbm_mhz + cum_nf_db[i] + tss_term
 
         if opmax_stage < 200.0:
             running_pmax_limited = min(running_pmax_limited + g_i_db, opmax_stage)
@@ -631,9 +766,8 @@ def compute_cascade(stages, b_rf_mhz, b_video_mhz, snr_min_db, pin_rf_dbm, temp_
     total_ip1db = cum_ip1db_dbm[-1]
     total_op1db = cum_op1db_dbm[-1]
 
-    mds_rf_dbm = kt0_dbm_mhz + 10.0 * np.log10(b_rf_mhz) + total_nf + snr_min_db
-    radicand = max(2.0 * b_rf_mhz * b_video_mhz - (b_video_mhz ** 2), 1e-6)
-    tss_video_dbm = kt0_dbm_mhz + total_nf + 10.0 * np.log10(max(2.5 * b_video_mhz + 4.0 * np.sqrt(radicand), 1e-6))
+    mds_rf_dbm = mds_stage_dbm[-1]
+    tss_video_dbm = tss_stage_dbm[-1]
     sfdr_db = (2.0 / 3.0) * (total_iip3 - (kt0_dbm_mhz + 10.0 * np.log10(b_rf_mhz) + total_nf))
     idr_db = total_ip1db - mds_rf_dbm
 
@@ -663,6 +797,8 @@ def compute_cascade(stages, b_rf_mhz, b_video_mhz, snr_min_db, pin_rf_dbm, temp_
         "Pnoise [dBm]": np.round(noise_floor_dbm, 2),
         "SNR Lineal [dB]": np.round(snr_stage_db, 2),
         "SNR Real (Sat) [dB]": np.round(snr_real_db, 2),
+        "MDS [dBm]": np.round(mds_stage_dbm, 2),
+        "TSS [dBm]": np.round(tss_stage_dbm, 2),
         "PMaxLimited [dBm]": np.round(pmax_limited_dbm, 2),
         "Estado": ["⚠️ SATURADO" if sat else "✅ Lineal" for sat in is_saturated],
     })
@@ -870,6 +1006,10 @@ def init_session_state():
         st.session_state["pin_rf_val"] = -40.0
     if "sync_freq_views" not in st.session_state:
         st.session_state["sync_freq_views"] = True
+    if "chain_dirty" not in st.session_state:
+        st.session_state["chain_dirty"] = False
+    if "pending_chain_data" not in st.session_state:
+        st.session_state["pending_chain_data"] = None
     if "stages" not in st.session_state:
         st.session_state.stages = [make_stage_from_dict(item) for item in st.session_state.library]
 
@@ -881,6 +1021,53 @@ def main():
     st.caption("Parámetros dependientes de la frecuencia + Interpolación lineal + Respuesta en Frecuencia | **Jaime Huenuqueo Salazar**")
 
     # --- BARRA LATERAL ---
+    st.sidebar.header("💾 Guardar / Cargar Cadena")
+    st.sidebar.download_button(
+        label="💾 Guardar cadena (JSON)",
+        data=build_chain_json_bytes(),
+        file_name=f"cadena_rf_v{CHAIN_FORMAT_VERSION}.json",
+        mime="application/json",
+        use_container_width=True,
+    )
+    uploaded_chain = st.sidebar.file_uploader("Cargar cadena (.json):", type=["json"], key="upload_chain_json")
+    if uploaded_chain is not None and st.sidebar.button("📂 Cargar cadena", use_container_width=True):
+        try:
+            parsed_data = validate_and_parse_chain_json(uploaded_chain.getvalue())
+            st.session_state["pending_chain_data"] = parsed_data
+            st.rerun()
+        except Exception as e:
+            st.sidebar.error(f"❌ No se pudo cargar la cadena: {e}")
+
+    # Diálogo inline de confirmación (cambios sin guardar y/o conflictos con biblioteca)
+    if st.session_state.get("pending_chain_data") is not None:
+        pend = st.session_state["pending_chain_data"]
+        conflicts = detect_library_conflicts(pend["stages"], st.session_state.library)
+        with st.container(border=True):
+            if st.session_state.get("chain_dirty", False):
+                st.warning("⚠️ **Tienes cambios sin guardar en la cadena actual.** ¿Deseas reemplazarla?")
+            if conflicts:
+                conf_names = ", ".join(sorted({f"{stg['name']} ({stg.get('pn', 'N/A')})" for _, stg, _ in conflicts}))
+                st.info(
+                    f"🔄 **Diferencias con la biblioteca:** Los siguientes componentes en el archivo difieren de la biblioteca actual: **{conf_names}**. "
+                    "Elige qué versión deseas usar."
+                )
+            cb1, cb2, cb3 = st.columns(3)
+            if conflicts:
+                if cb1.button("✅ Cargar usando biblioteca actual", type="primary", use_container_width=True):
+                    apply_loaded_chain(pend, use_library_version=True)
+                    st.rerun()
+                if cb2.button("📄 Cargar versión del archivo", use_container_width=True):
+                    apply_loaded_chain(pend, use_library_version=False)
+                    st.rerun()
+            else:
+                if cb1.button("✅ Confirmar y reemplazar cadena", type="primary", use_container_width=True):
+                    apply_loaded_chain(pend, use_library_version=False)
+                    st.rerun()
+            if cb3.button("✖️ Cancelar", use_container_width=True):
+                st.session_state["pending_chain_data"] = None
+                st.rerun()
+
+    st.sidebar.markdown("---")
     st.sidebar.header("⚙️ Parámetros de Operación")
     b_rf_mhz = st.sidebar.number_input("Ancho de Banda RF, B_RF (MHz)", min_value=0.001, max_value=100000.0,
                                        value=float(st.session_state["b_rf_mhz_val"]), step=50.0, format="%.2f")
@@ -916,6 +1103,7 @@ def main():
             sel_idx = st.sidebar.selectbox("Componente:", range(len(lib_labels)), format_func=lambda i: lib_labels[i])
             if st.sidebar.button("➕ Insertar en la Cadena", use_container_width=True, type="primary"):
                 st.session_state.stages.append(make_stage_from_dict(st.session_state.library[sel_idx]))
+                st.session_state["chain_dirty"] = True
                 st.rerun()
         else:
             st.sidebar.info("Biblioteca vacía.")
@@ -958,6 +1146,7 @@ def main():
             payload["length_m"] = c_len
         if st.sidebar.button("➕ Insertar en Cadena", use_container_width=True):
             st.session_state.stages.append(make_stage_from_dict(payload))
+            st.session_state["chain_dirty"] = True
             st.rerun()
         if st.sidebar.button("💾 Guardar en Biblioteca e Insertar", use_container_width=True, type="primary"):
             lib_item = dict(payload)
@@ -965,6 +1154,7 @@ def main():
             st.session_state.library.append(lib_item)
             save_library_to_disk(st.session_state.library)
             st.session_state.stages.append(make_stage_from_dict(lib_item))
+            st.session_state["chain_dirty"] = True
             st.rerun()
 
     st.sidebar.markdown("---")
@@ -1013,12 +1203,15 @@ def main():
                 c1.markdown(f"**E{i + 1}: {stg['name']}** (`{stg.get('pn', 'N/A')}`) — {stg['type']} | **{len(ft)} punto(s)**")
                 if i > 0 and c2.button("⬆️", key=f"up_{stg['id']}"):
                     st.session_state.stages[i], st.session_state.stages[i - 1] = st.session_state.stages[i - 1], st.session_state.stages[i]
+                    st.session_state["chain_dirty"] = True
                     st.rerun()
                 if i < len(st.session_state.stages) - 1 and c3.button("⬇️", key=f"dn_{stg['id']}"):
                     st.session_state.stages[i], st.session_state.stages[i + 1] = st.session_state.stages[i + 1], st.session_state.stages[i]
+                    st.session_state["chain_dirty"] = True
                     st.rerun()
                 if c4.button("❌", key=f"rm_{stg['id']}"):
                     st.session_state.stages.pop(i)
+                    st.session_state["chain_dirty"] = True
                     st.rerun()
 
                 if is_stg_cbl:
@@ -1032,6 +1225,7 @@ def main():
                     if new_len != float(stg.get("length_m", 1.0)):
                         stg["length_m"] = float(new_len)
                         stg["freq_table"] = normalize_freq_table(stg)
+                        st.session_state["chain_dirty"] = True
                         st.rerun()
 
                 col_cfg = {
@@ -1057,6 +1251,7 @@ def main():
                     req_cols = ["freq_ghz", "il_db_per_m"] if is_stg_cbl else ["freq_ghz", "gain_db"]
                     rows = edited_df.dropna(subset=req_cols).to_dict("records")
                     stg["freq_table"] = normalize_freq_table({**stg, "freq_table": rows})
+                    st.session_state["chain_dirty"] = True
                     st.success(f"Tabla de E{i + 1} actualizada.")
                     st.rerun()
 
@@ -1164,6 +1359,7 @@ def main():
 
             if sel_metrics and sel_stages:
                 records = []
+                sens_records = []
                 for f in avail_freqs:
                     df_f, _ = compute_cascade(st.session_state.stages, b_rf_mhz, b_video_mhz, snr_min_db, pin_rf_dbm, temp_kelvin, f)
                     for stg_lbl in sel_stages:
@@ -1173,6 +1369,12 @@ def main():
                         for m_lbl in sel_metrics:
                             rec[m_lbl] = row[metric_map[m_lbl]]
                         records.append(rec)
+                        sens_records.append({
+                            "Frecuencia [GHz]": f,
+                            "Etapa": stg_lbl,
+                            "MDS (RF) [dBm]": row["MDS [dBm]"],
+                            "TSS (DLVA) [dBm]": row["TSS [dBm]"],
+                        })
 
                 df_resp = pd.DataFrame(records)
                 fig_f = go.Figure()
@@ -1202,12 +1404,52 @@ def main():
                 )
                 st.plotly_chart(fig_f, use_container_width=True)
 
-                st.dataframe(df_resp, use_container_width=True)
+                # --- MEJORA 1: GRÁFICO DE SENSIBILIDAD ---
+                st.markdown("---")
+                st.subheader("🎯 Sensibilidad del Receptor vs. Frecuencia")
+                df_sens = pd.DataFrame(sens_records)
+                fig_sens = go.Figure()
+                for stg_lbl in sel_stages:
+                    sub_s = df_sens[df_sens["Etapa"] == stg_lbl]
+                    mode = "lines+markers+text" if show_markers else "lines+markers"
+                    fig_sens.add_trace(go.Scatter(
+                        x=sub_s["Frecuencia [GHz]"],
+                        y=sub_s["MDS (RF) [dBm]"],
+                        mode=mode,
+                        name=f"MDS (RF) — {stg_lbl}",
+                        text=[f"{v:.1f}" for v in sub_s["MDS (RF) [dBm]"]] if show_markers else None,
+                        textposition="top center",
+                        marker=dict(size=9),
+                        line=dict(width=2.5),
+                    ))
+                    fig_sens.add_trace(go.Scatter(
+                        x=sub_s["Frecuencia [GHz]"],
+                        y=sub_s["TSS (DLVA) [dBm]"],
+                        mode=mode,
+                        name=f"TSS (DLVA) — {stg_lbl}",
+                        text=[f"{v:.1f}" for v in sub_s["TSS (DLVA) [dBm]"]] if show_markers else None,
+                        textposition="bottom center",
+                        marker=dict(size=8, symbol="diamond"),
+                        line=dict(width=2.0, dash="dash"),
+                    ))
+                fig_sens.update_layout(
+                    title=f"Sensibilidad del Receptor (B_RF={b_rf_mhz:,.1f} MHz | B_v={b_video_mhz:,.1f} MHz | SNR_min={snr_min_db:.1f} dB | T={temp_kelvin:.1f} K)",
+                    xaxis_title="Frecuencia (GHz)",
+                    yaxis_title="Sensibilidad (dBm)",
+                    template="plotly_dark",
+                    hovermode="x unified",
+                    height=460,
+                    legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
+                )
+                st.plotly_chart(fig_sens, use_container_width=True)
 
-                ec1, ec2 = st.columns(2)
+                df_export = df_resp.merge(df_sens, on=["Frecuencia [GHz]", "Etapa"], how="left")
+                st.dataframe(df_export, use_container_width=True)
+
+                ec1, ec2, ec3 = st.columns(3)
                 ec1.download_button(
                     "📥 Exportar Respuesta en Frecuencia (CSV)",
-                    df_resp.to_csv(index=False, sep=";", decimal=",").encode("utf-8-sig"),
+                    df_export.to_csv(index=False, sep=";", decimal=",").encode("utf-8-sig"),
                     "respuesta_en_frecuencia.csv",
                     "text/csv",
                     use_container_width=True,
@@ -1215,14 +1457,25 @@ def main():
                 try:
                     png_bytes = fig_f.to_image(format="png", width=1200, height=600)
                     ec2.download_button(
-                        "🖼️ Exportar Gráfico (PNG)",
+                        "🖼️ Exportar Gráfico Respuesta (PNG)",
                         png_bytes,
                         "respuesta_en_frecuencia.png",
                         "image/png",
                         use_container_width=True,
                     )
                 except Exception:
-                    ec2.info("Para descargar PNG directo instala `kaleido` (o usa el ícono 📷 del gráfico).")
+                    ec2.info("Para PNG instala `kaleido` (o usa 📷 del gráfico).")
+                try:
+                    png_sens = fig_sens.to_image(format="png", width=1200, height=550)
+                    ec3.download_button(
+                        "🖼️ Exportar Gráfico Sensibilidad (PNG)",
+                        png_sens,
+                        "sensibilidad_vs_frecuencia.png",
+                        "image/png",
+                        use_container_width=True,
+                    )
+                except Exception:
+                    ec3.info("Para PNG instala `kaleido` (o usa 📷 del gráfico).")
             else:
                 st.info("Selecciona al menos una métrica y una etapa.")
 
@@ -1278,6 +1531,7 @@ def main():
                     item["length_m"] = float(e_len)
                     item["freq_table"] = normalize_freq_table({**item, "type": e_type, "length_m": float(e_len)})
                     save_library_to_disk(st.session_state.library)
+                    sync_stages_with_library_item(st.session_state.stages, item)
                     st.rerun()
             else:
                 e_len = None
@@ -1318,7 +1572,11 @@ def main():
                 updated["freq_table"] = normalize_freq_table({**updated, "freq_table": rows})
                 st.session_state.library[sel_i] = updated
                 save_library_to_disk(st.session_state.library)
-                st.success("✅ Componente actualizado.")
+                synced_cnt = sync_stages_with_library_item(st.session_state.stages, updated)
+                if synced_cnt > 0:
+                    st.success(f"✅ Componente actualizado y sincronizado en {synced_cnt} instancia(s) de la cadena.")
+                else:
+                    st.success("✅ Componente actualizado.")
                 st.rerun()
 
             bc2.download_button(
@@ -1330,8 +1588,17 @@ def main():
             )
 
             if bc3.button("🗑️ Eliminar Componente", use_container_width=True):
-                st.session_state.library.pop(sel_i)
+                removed = st.session_state.library.pop(sel_i)
                 save_library_to_disk(st.session_state.library)
+                in_use = 0
+                for stg in st.session_state.stages:
+                    if stg.get("lib_id") == removed.get("id") or (stg.get("lib_id") is None and stg.get("pn") == removed.get("pn")):
+                        stg["lib_id"] = None
+                        in_use += 1
+                if in_use > 0:
+                    st.warning(
+                        f"⚠️ Se eliminó '{removed['name']}' de la biblioteca, pero sus datos se conservaron en {in_use} etapa(s) de la cadena para no romperla."
+                    )
                 st.rerun()
 
             st.markdown("#### Importar tabla desde CSV, Excel (.xlsx) o Touchstone (.s2p)")
@@ -1351,7 +1618,8 @@ def main():
                         "freq_table": new_rows,
                     })
                     save_library_to_disk(st.session_state.library)
-                    st.success(f"✅ {len(new_rows)} puntos importados desde `{up_ft.name}`.")
+                    sync_stages_with_library_item(st.session_state.stages, st.session_state.library[sel_i])
+                    st.success(f"✅ {len(new_rows)} puntos importados desde `{up_ft.name}` y sincronizados con la cadena.")
                     st.rerun()
                 except Exception as e:
                     st.error(f"Error al importar archivo: {e}")
