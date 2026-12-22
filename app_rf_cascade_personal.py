@@ -1,5 +1,5 @@
 """
-Simulador Personal de Cascada de RF (FER) - Versión 3.0 (+ Cable RF + Sensibilidad + Guardar/Cargar + Sync Biblioteca)
+Simulador Personal de Cascada de RF (FER) - Versión 3.4 (+ Fabricante + Símbolos SVG RF)
 Autor: Jaime Huenuqueo Salazar
 URL: https://apprfcascadepersonal-nf6niultcavodwtpnr2u7v.streamlit.app/
 """
@@ -19,7 +19,7 @@ from openpyxl.chart import LineChart, Reference
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 
 st.set_page_config(
-    page_title="Simulador FER Personal v3.0 - Respuesta en Frecuencia",
+    page_title="Simulador FER Personal V3.4 - Respuesta en Frecuencia",
     page_icon="📡",
     layout="wide",
 )
@@ -53,37 +53,37 @@ COMPONENT_TYPES = [
 ]
 
 GENERIC_TEMPLATES = {
-    "Cable Coaxial RF": {"type": "Cable RF", "pn": "RG-142", "gain_db": -2.5, "nf_db": 2.5, "op1db_dbm": 45.0,
+    "Cable Coaxial RF": {"type": "Cable RF", "pn": "RG-142", "manufacturer": "Genérico", "gain_db": -2.5, "nf_db": 2.5, "op1db_dbm": 45.0,
                          "oip3_dbm": 249.0, "oip2_dbm": 249.0, "opmax_dbm": 249.0},
-    "Atenuador Fijo/Variable": {"type": "Atenuador", "pn": "PE4302", "gain_db": -6.0, "nf_db": 6.0,
+    "Atenuador Fijo/Variable": {"type": "Atenuador", "pn": "PE4302", "manufacturer": "Pasternack", "gain_db": -6.0, "nf_db": 6.0,
                                 "op1db_dbm": 35.0, "oip3_dbm": 249.0, "oip2_dbm": 249.0, "opmax_dbm": 249.0},
-    "Power Divider 1:2": {"type": "Divisor 1:2", "pn": "PE2000", "gain_db": -3.5, "nf_db": 3.5, "op1db_dbm": 40.0,
+    "Power Divider 1:2": {"type": "Divisor 1:2", "pn": "PE2000", "manufacturer": "Pasternack", "gain_db": -3.5, "nf_db": 3.5, "op1db_dbm": 40.0,
                           "oip3_dbm": 249.0, "oip2_dbm": 249.0, "opmax_dbm": 249.0},
-    "Power Divider 1:4": {"type": "Divisor 1:4", "pn": "PE2002", "gain_db": -7.0, "nf_db": 7.0, "op1db_dbm": 40.0,
+    "Power Divider 1:4": {"type": "Divisor 1:4", "pn": "PE2002", "manufacturer": "Pasternack", "gain_db": -7.0, "nf_db": 7.0, "op1db_dbm": 40.0,
                           "oip3_dbm": 249.0, "oip2_dbm": 249.0, "opmax_dbm": 249.0},
-    "Conmutador SPDT": {"type": "Switch SPDT", "pn": "PE42420", "gain_db": -1.2, "nf_db": 1.2, "op1db_dbm": 30.0,
+    "Conmutador SPDT": {"type": "Switch SPDT", "pn": "PE42420", "manufacturer": "pSemi", "gain_db": -1.2, "nf_db": 1.2, "op1db_dbm": 30.0,
                         "oip3_dbm": 249.0, "oip2_dbm": 249.0, "opmax_dbm": 249.0},
-    "Conmutador SP3T": {"type": "Switch SP3T", "pn": "HMC245A", "gain_db": -1.6, "nf_db": 1.6, "op1db_dbm": 28.0,
+    "Conmutador SP3T": {"type": "Switch SP3T", "pn": "HMC245A", "manufacturer": "Analog Devices", "gain_db": -1.6, "nf_db": 1.6, "op1db_dbm": 28.0,
                         "oip3_dbm": 249.0, "oip2_dbm": 249.0, "opmax_dbm": 249.0},
-    "Conmutador SP4T": {"type": "Switch SP4T", "pn": "PE42441", "gain_db": -2.0, "nf_db": 2.0, "op1db_dbm": 27.0,
+    "Conmutador SP4T": {"type": "Switch SP4T", "pn": "PE42441", "manufacturer": "pSemi", "gain_db": -2.0, "nf_db": 2.0, "op1db_dbm": 27.0,
                         "oip3_dbm": 249.0, "oip2_dbm": 249.0, "opmax_dbm": 249.0},
-    "Diplexer (Multiplexor 2 Vías)": {"type": "Diplexer", "pn": "DPX-2000", "gain_db": -1.5, "nf_db": 1.5,
+    "Diplexer (Multiplexor 2 Vías)": {"type": "Diplexer", "pn": "DPX-2000", "manufacturer": "Genérico", "gain_db": -1.5, "nf_db": 1.5,
                                       "op1db_dbm": 40.0, "oip3_dbm": 249.0, "oip2_dbm": 249.0, "opmax_dbm": 249.0},
-    "Triplexer (Multiplexor 3 Vías)": {"type": "Triplexer", "pn": "TPX-3000", "gain_db": -2.2, "nf_db": 2.2,
+    "Triplexer (Multiplexor 3 Vías)": {"type": "Triplexer", "pn": "TPX-3000", "manufacturer": "Genérico", "gain_db": -2.2, "nf_db": 2.2,
                                        "op1db_dbm": 40.0, "oip3_dbm": 249.0, "oip2_dbm": 249.0, "opmax_dbm": 249.0},
-    "Filtro Preselector": {"type": "Filtro", "pn": "BPF-0218", "gain_db": -2.0, "nf_db": 2.0, "op1db_dbm": 35.0,
+    "Filtro Preselector": {"type": "Filtro", "pn": "BPF-0218", "manufacturer": "Genérico", "gain_db": -2.0, "nf_db": 2.0, "op1db_dbm": 35.0,
                            "oip3_dbm": 249.0, "oip2_dbm": 249.0, "opmax_dbm": 249.0},
-    "Diodo Limitador": {"type": "Diodo Limitador", "pn": "LM-0218", "gain_db": -1.0, "nf_db": 1.0,
+    "Diodo Limitador": {"type": "Diodo Limitador", "pn": "LM-0218", "manufacturer": "Genérico", "gain_db": -1.0, "nf_db": 1.0,
                         "op1db_dbm": 24.0, "oip3_dbm": 249.0, "oip2_dbm": 249.0, "opmax_dbm": 15.0},
-    "Diodo PIN": {"type": "Diodo PIN", "pn": "MA4P7104F", "gain_db": -1.2, "nf_db": 1.2,
+    "Diodo PIN": {"type": "Diodo PIN", "pn": "MA4P7104F", "manufacturer": "MACOM", "gain_db": -1.2, "nf_db": 1.2,
                   "op1db_dbm": 33.0, "oip3_dbm": 249.0, "oip2_dbm": 249.0, "opmax_dbm": 249.0},
-    "Antena ESM (Espiral / Bocina)": {"type": "Antena", "pn": "ANT-ESM-01", "gain_db": 6.0, "nf_db": 0.0,
+    "Antena ESM (Espiral / Bocina)": {"type": "Antena", "pn": "ANT-ESM-01", "manufacturer": "Genérico", "gain_db": 6.0, "nf_db": 0.0,
                                       "op1db_dbm": 50.0, "oip3_dbm": 249.0, "oip2_dbm": 249.0, "opmax_dbm": 249.0},
-    "Amplificador LNA (GaN/GaAs)": {"type": "LNA", "pn": "CMD283C3", "gain_db": 20.0, "nf_db": 2.2,
+    "Amplificador LNA (GaN/GaAs)": {"type": "LNA", "pn": "CMD283C3", "manufacturer": "Qorvo", "gain_db": 20.0, "nf_db": 2.2,
                                     "op1db_dbm": 20.0, "oip3_dbm": 32.0, "oip2_dbm": 52.0, "opmax_dbm": 249.0},
-    "Módulo Downconverter (Activo)": {"type": "Downconverter", "pn": "HMC7044-DC", "gain_db": 12.0, "nf_db": 6.5,
+    "Módulo Downconverter (Activo)": {"type": "Downconverter", "pn": "HMC7044-DC", "manufacturer": "Analog Devices", "gain_db": 12.0, "nf_db": 6.5,
                                       "op1db_dbm": 7.0, "oip3_dbm": 17.0, "oip2_dbm": 37.0, "opmax_dbm": 10.0},
-    "Módulo UpConverter": {"type": "UpConverter", "pn": "HMC7044-UC", "gain_db": 10.0, "nf_db": 7.0,
+    "Módulo UpConverter": {"type": "UpConverter", "pn": "HMC7044-UC", "manufacturer": "Analog Devices", "gain_db": 10.0, "nf_db": 7.0,
                            "op1db_dbm": 8.0, "oip3_dbm": 18.0, "oip2_dbm": 38.0, "opmax_dbm": 12.0},
 }
 
@@ -422,6 +422,8 @@ def load_library_from_disk() -> list:
                 data = json.load(f)
                 if isinstance(data, list) and len(data) > 0:
                     for item in data:
+                        if "manufacturer" not in item:
+                            item["manufacturer"] = "N/A"
                         if is_cable_rf(item.get("type", "")) and "length_m" not in item:
                             item["length_m"] = 1.0
                         item["freq_table"] = normalize_freq_table(item)
@@ -430,7 +432,7 @@ def load_library_from_disk() -> list:
             pass
     return [
         {
-            "id": "lib_ant_esm", "name": "Antena Espiral ESM", "pn": "ANT-ESM-01", "type": "Antena",
+            "id": "lib_ant_esm", "name": "Antena Espiral ESM", "pn": "ANT-ESM-01", "manufacturer": "Genérico", "type": "Antena",
             "gain_db": 6.0, "nf_db": 0.0, "op1db_dbm": 50.0, "oip3_dbm": 249.0, "oip2_dbm": 249.0, "opmax_dbm": 249.0,
             "freq_table": [
                 {"freq_ghz": 2.0, "gain_db": 4.5, "nf_db": 0.0, "op1db_dbm": 50.0, "oip3_dbm": 249.0, "oip2_dbm": 249.0, "opmax_dbm": 249.0},
@@ -440,7 +442,7 @@ def load_library_from_disk() -> list:
             ],
         },
         {
-            "id": "lib_cable_iw2801", "name": "Cable RF IW2801", "pn": "IW2801", "type": "Cable RF",
+            "id": "lib_cable_iw2801", "name": "Cable RF IW2801", "pn": "IW2801", "manufacturer": "Insulated Wire", "type": "Cable RF",
             "length_m": 3.0,
             "gain_db": -1.5, "nf_db": 1.5, "op1db_dbm": 45.0, "oip3_dbm": 249.0, "oip2_dbm": 249.0, "opmax_dbm": 249.0,
             "freq_table": [
@@ -449,7 +451,7 @@ def load_library_from_disk() -> list:
             ],
         },
         {
-            "id": "lib_lim_0218", "name": "Diodo Limitador", "pn": "LM-0218", "type": "Diodo Limitador",
+            "id": "lib_lim_0218", "name": "Diodo Limitador", "pn": "LM-0218", "manufacturer": "Genérico", "type": "Diodo Limitador",
             "gain_db": -1.0, "nf_db": 1.0, "op1db_dbm": 24.0, "oip3_dbm": 249.0, "oip2_dbm": 249.0, "opmax_dbm": 15.0,
             "freq_table": [
                 {"freq_ghz": 2.0, "gain_db": -0.7, "nf_db": 0.7, "op1db_dbm": 24.0, "oip3_dbm": 249.0, "oip2_dbm": 249.0, "opmax_dbm": 15.0},
@@ -457,7 +459,7 @@ def load_library_from_disk() -> list:
             ],
         },
         {
-            "id": "lib_lna_wla611", "name": "LNA WLA611", "pn": "WLA611", "type": "LNA",
+            "id": "lib_lna_wla611", "name": "LNA WLA611", "pn": "WLA611", "manufacturer": "WanTcom", "type": "LNA",
             "gain_db": 20.0, "nf_db": 1.8, "op1db_dbm": 18.0, "oip3_dbm": 30.0, "oip2_dbm": 50.0, "opmax_dbm": 20.0,
             "freq_table": [
                 {"freq_ghz": 2.0, "gain_db": 21.5, "nf_db": 1.5, "op1db_dbm": 19.0, "oip3_dbm": 31.0, "oip2_dbm": 51.0, "opmax_dbm": 21.0},
@@ -485,6 +487,7 @@ def make_stage_from_dict(item: dict) -> dict:
         "lib_id": item.get("id"),
         "name": item["name"],
         "pn": item.get("pn", "N/A"),
+        "manufacturer": item.get("manufacturer", "N/A"),
         "type": item["type"],
         "gain_db": float(first["gain_db"]),
         "nf_db": float(first["nf_db"]),
@@ -512,6 +515,7 @@ def sync_stages_with_library_item(stages: list, updated_item: dict) -> int:
             stg["lib_id"] = upd_id
             stg["name"] = updated_item["name"]
             stg["pn"] = updated_item.get("pn", "N/A")
+            stg["manufacturer"] = updated_item.get("manufacturer", "N/A")
             stg["type"] = updated_item["type"]
             if is_cable_rf(updated_item["type"]):
                 stg["length_m"] = float(inst_len)
@@ -536,6 +540,7 @@ def _component_signature(item: dict) -> str:
     payload = {
         "name": item.get("name"),
         "pn": item.get("pn"),
+        "manufacturer": item.get("manufacturer", "N/A"),
         "type": item.get("type"),
         "freq_table": [
             {k: r.get(k) for k in ("freq_ghz", "il_db_per_m", "gain_db", "nf_db", "op1db_dbm", "oip3_dbm", "oip2_dbm", "opmax_dbm")}
@@ -613,6 +618,8 @@ def apply_loaded_chain(data: dict, use_library_version: bool):
 
     new_stages = [dict(s) for s in data["stages"]]
     for s in new_stages:
+        if "manufacturer" not in s:
+            s["manufacturer"] = "N/A"
         s["freq_table"] = normalize_freq_table(s)
 
     if use_library_version:
@@ -773,6 +780,7 @@ def compute_cascade(stages, b_rf_mhz, b_video_mhz, snr_min_db, pin_rf_dbm, temp_
 
     df_results = pd.DataFrame({
         "Etapa": [f"{i + 1}. {s['name']}" for i, s in enumerate(stages)],
+        "Fabricante": [s.get("manufacturer", "N/A") for s in stages],
         "PN": [s.get("pn", "N/A") for s in stages],
         "Tipo": [s["type"] for s in stages],
         "Frecuencia (GHz)": [f_calc_ghz] * n,
@@ -862,6 +870,112 @@ def frequency_selector_widget(label: str, key_prefix: str, avail_freqs: list, sy
     return float(new_f)
 
 
+def get_rf_symbol_svg(stype: str) -> str:
+    """Devuelve un símbolo vectorial SVG compacto de ingeniería RF según el tipo de componente."""
+    t = (stype or "").lower()
+    stroke = "#90CDF4"
+    accent = "#F6AD55"
+
+    if "antena" in t:
+        return (
+            f'<svg width="64" height="36" viewBox="0 0 64 36" xmlns="http://www.w3.org/2000/svg">'
+            f'<line x1="26" y1="32" x2="26" y2="12" stroke="{stroke}" stroke-width="2.2"/>'
+            f'<polygon points="16,4 36,4 26,18" fill="none" stroke="{stroke}" stroke-width="2.2"/>'
+            f'<line x1="26" y1="22" x2="58" y2="22" stroke="{stroke}" stroke-width="2"/>'
+            f'</svg>'
+        )
+    if "lna" in t or "amplificador" in t or "driver" in t:
+        return (
+            f'<svg width="64" height="36" viewBox="0 0 64 36" xmlns="http://www.w3.org/2000/svg">'
+            f'<line x1="4" y1="18" x2="18" y2="18" stroke="{stroke}" stroke-width="2"/>'
+            f'<polygon points="18,4 18,32 48,18" fill="rgba(49,130,206,0.22)" stroke="{stroke}" stroke-width="2.2"/>'
+            f'<line x1="48" y1="18" x2="60" y2="18" stroke="{stroke}" stroke-width="2"/>'
+            f'</svg>'
+        )
+    if "converter" in t:
+        return (
+            f'<svg width="64" height="36" viewBox="0 0 64 36" xmlns="http://www.w3.org/2000/svg">'
+            f'<line x1="4" y1="16" x2="19" y2="16" stroke="{stroke}" stroke-width="2"/>'
+            f'<circle cx="32" cy="16" r="12" fill="rgba(49,130,206,0.18)" stroke="{stroke}" stroke-width="2.2"/>'
+            f'<line x1="23.5" y1="7.5" x2="40.5" y2="24.5" stroke="{accent}" stroke-width="2"/>'
+            f'<line x1="40.5" y1="7.5" x2="23.5" y2="24.5" stroke="{accent}" stroke-width="2"/>'
+            f'<line x1="44" y1="16" x2="60" y2="16" stroke="{stroke}" stroke-width="2"/>'
+            f'<line x1="32" y1="28" x2="32" y2="35" stroke="{accent}" stroke-width="1.8"/>'
+            f'</svg>'
+        )
+    if "cable" in t:
+        return (
+            f'<svg width="64" height="36" viewBox="0 0 64 36" xmlns="http://www.w3.org/2000/svg">'
+            f'<path d="M 4 18 C 16 6, 26 30, 32 18 C 38 6, 48 30, 60 18" fill="none" stroke="{stroke}" stroke-width="2.4"/>'
+            f'<circle cx="6" cy="18" r="2.5" fill="{accent}"/>'
+            f'<circle cx="58" cy="18" r="2.5" fill="{accent}"/>'
+            f'</svg>'
+        )
+    if "atenuador" in t:
+        return (
+            f'<svg width="64" height="36" viewBox="0 0 64 36" xmlns="http://www.w3.org/2000/svg">'
+            f'<polyline points="4,18 14,18 18,9 24,27 30,9 36,27 42,9 46,18 60,18" fill="none" stroke="{stroke}" stroke-width="2.2" stroke-linejoin="round"/>'
+            f'</svg>'
+        )
+    if "filtro" in t:
+        return (
+            f'<svg width="64" height="36" viewBox="0 0 64 36" xmlns="http://www.w3.org/2000/svg">'
+            f'<rect x="10" y="3" width="44" height="30" rx="3" fill="rgba(49,130,206,0.12)" stroke="{stroke}" stroke-width="1.8"/>'
+            f'<path d="M 16 11 Q 24 6, 32 11 T 48 11" fill="none" stroke="{stroke}" stroke-width="1.8"/>'
+            f'<path d="M 16 18 Q 24 13, 32 18 T 48 18" fill="none" stroke="{accent}" stroke-width="2.0"/>'
+            f'<path d="M 16 25 Q 24 20, 32 25 T 48 25" fill="none" stroke="{stroke}" stroke-width="1.8"/>'
+            f'<line x1="27" y1="7" x2="37" y2="14" stroke="#FC8181" stroke-width="1.8"/>'
+            f'<line x1="27" y1="21" x2="37" y2="28" stroke="#FC8181" stroke-width="1.8"/>'
+            f'</svg>'
+        )
+    if "switch" in t or "spdt" in t or "sp3t" in t or "sp4t" in t:
+        return (
+            f'<svg width="64" height="36" viewBox="0 0 64 36" xmlns="http://www.w3.org/2000/svg">'
+            f'<line x1="4" y1="18" x2="18" y2="18" stroke="{stroke}" stroke-width="2"/>'
+            f'<circle cx="20" cy="18" r="2.8" fill="{accent}"/>'
+            f'<line x1="22" y1="17" x2="43" y2="9" stroke="{accent}" stroke-width="2.2"/>'
+            f'<circle cx="44" cy="9" r="2.5" fill="{stroke}"/>'
+            f'<circle cx="44" cy="27" r="2.5" fill="{stroke}"/>'
+            f'<line x1="46" y1="9" x2="60" y2="9" stroke="{stroke}" stroke-width="1.8"/>'
+            f'<line x1="46" y1="27" x2="60" y2="27" stroke="{stroke}" stroke-width="1.8"/>'
+            f'</svg>'
+        )
+    if "divisor" in t or "divider" in t or "plexer" in t:
+        return (
+            f'<svg width="64" height="36" viewBox="0 0 64 36" xmlns="http://www.w3.org/2000/svg">'
+            f'<line x1="4" y1="18" x2="22" y2="18" stroke="{stroke}" stroke-width="2.2"/>'
+            f'<line x1="22" y1="18" x2="40" y2="8" stroke="{stroke}" stroke-width="2"/>'
+            f'<line x1="22" y1="18" x2="40" y2="28" stroke="{stroke}" stroke-width="2"/>'
+            f'<line x1="40" y1="8" x2="60" y2="8" stroke="{stroke}" stroke-width="2"/>'
+            f'<line x1="40" y1="28" x2="60" y2="28" stroke="{stroke}" stroke-width="2"/>'
+            f'<circle cx="22" cy="18" r="2.5" fill="{accent}"/>'
+            f'</svg>'
+        )
+    if "limitador" in t or "diodo pin" in t or "diodo" in t:
+        return (
+            f'<svg width="64" height="36" viewBox="0 0 64 36" xmlns="http://www.w3.org/2000/svg">'
+            f'<line x1="4" y1="18" x2="22" y2="18" stroke="{stroke}" stroke-width="2"/>'
+            f'<polygon points="22,8 22,28 40,18" fill="rgba(246,173,85,0.22)" stroke="{accent}" stroke-width="2.2"/>'
+            f'<line x1="40" y1="8" x2="40" y2="28" stroke="{accent}" stroke-width="2.4"/>'
+            f'<line x1="40" y1="18" x2="60" y2="18" stroke="{stroke}" stroke-width="2"/>'
+            f'</svg>'
+        )
+    if "acoplador" in t:
+        return (
+            f'<svg width="64" height="36" viewBox="0 0 64 36" xmlns="http://www.w3.org/2000/svg">'
+            f'<line x1="4" y1="13" x2="60" y2="13" stroke="{stroke}" stroke-width="2.2"/>'
+            f'<path d="M 12 29 L 22 20 L 42 20 L 52 29" fill="none" stroke="{accent}" stroke-width="2"/>'
+            f'</svg>'
+        )
+    return (
+        f'<svg width="64" height="36" viewBox="0 0 64 36" xmlns="http://www.w3.org/2000/svg">'
+        f'<line x1="4" y1="18" x2="14" y2="18" stroke="{stroke}" stroke-width="2"/>'
+        f'<rect x="14" y="6" width="36" height="24" rx="4" fill="rgba(49,130,206,0.18)" stroke="{stroke}" stroke-width="2"/>'
+        f'<line x1="50" y1="18" x2="60" y2="18" stroke="{stroke}" stroke-width="2"/>'
+        f'</svg>'
+    )
+
+
 def render_block_diagram(stages, summary, f_calc_ghz, b_rf_mhz, temp_kelvin):
     if not stages:
         return
@@ -889,22 +1003,19 @@ def render_block_diagram(stages, summary, f_calc_ghz, b_rf_mhz, temp_kelvin):
             interp_badge = "<div style='font-size:9px; background:#2D3748; color:#CBD5E0; border-radius:4px; padding:1px 4px; margin-top:3px;'>═ Constante</div>"
 
         stype = s["type"]
+        mfg_val = s.get("manufacturer", "").strip()
+        mfg_str = f"<div style='font-size:9.5px; color:#A0AEC0;'>{mfg_val}</div>" if mfg_val and mfg_val != "N/A" else ""
         pn_str = f"<div style='font-size:10px; color:#F6AD55; font-weight:bold;'>PN: {s.get('pn', '')}</div>" if s.get("pn") else ""
-        icon = (
-            "📡" if "antena" in stype.lower() else
-            "🔄" if "converter" in stype.lower() else
-            "🔀" if "plexer" in stype.lower() or "divider" in stype.lower() or "divisor" in stype.lower() else
-            "🛡️" if "limitador" in stype.lower() else
-            "🎛️" if "diodo pin" in stype.lower() or "switch" in stype.lower() else
-            "〰️" if "cable" in stype.lower() else "📦"
-        )
+        svg_sym = get_rf_symbol_svg(stype)
 
         cards.append(
             f'<div style="display:inline-block; vertical-align:top; background:{bg}; '
-            f'border:2px solid {border}; border-radius:8px; padding:10px 12px; min-width:150px; '
+            f'border:2px solid {border}; border-radius:8px; padding:10px 12px; min-width:158px; '
             f'text-align:center; box-shadow:0 4px 6px rgba(0,0,0,0.3); margin:0 4px;">'
             f'<div style="font-size:10px; color:#A0AEC0; font-weight:bold; text-transform:uppercase;">ETAPA {i + 1}</div>'
-            f'<div style="font-size:13px; color:#FFFFFF; font-weight:bold; margin:3px 0;">{icon} {s["name"]}</div>'
+            f'<div style="margin:4px 0;">{svg_sym}</div>'
+            f'<div style="font-size:12.5px; color:#FFFFFF; font-weight:bold; margin:2px 0;">{s["name"]}</div>'
+            f'{mfg_str}'
             f'{pn_str}'
             f'<div style="font-size:10px; color:#CBD5E0; background:rgba(0,0,0,0.25); padding:2px 4px; border-radius:4px; margin-bottom:4px;">{stype}</div>'
             f'<div style="font-size:11px; color:#90CDF4; font-family:monospace;">G:{g_list[i]:+.2f}dB | NF:{nf_list[i]:.2f}dB</div>'
@@ -1013,6 +1124,7 @@ def init_session_state():
     if "stages" not in st.session_state:
         st.session_state.stages = [make_stage_from_dict(item) for item in st.session_state.library]
 
+
 def add_avg_annotation(fig: go.Figure, entries: list, freq_min: float, freq_max: float):
     """
     Agrega una anotación discreta en el gráfico Plotly con el promedio aritmético (en dB/dBm)
@@ -1043,11 +1155,12 @@ def add_avg_annotation(fig: go.Figure, entries: list, freq_min: float, freq_max:
         borderpad=6,
     )
 
+
 def main():
     init_session_state()
 
-    st.title("📡 Simulador Personal de Cascada de RF (FER) v3.0")
-    st.caption("Parámetros dependientes de la frecuencia + Interpolación lineal + Respuesta en Frecuencia | **Jaime Huenuqueo Salazar**")
+    st.title("📡 Simulador Personal de Cascada de RF (FER) v3.4")
+    st.caption("Parámetros dependientes de la frecuencia + Fabricante + Símbolos SVG RF | **Jaime Huenuqueo Salazar**")
 
     # --- BARRA LATERAL ---
     st.sidebar.header("💾 Guardar / Cargar Cadena")
@@ -1126,7 +1239,7 @@ def main():
     if add_mode == "📚 Desde Biblioteca":
         if st.session_state.library:
             lib_labels = [
-                f"{item['name']} | PN: {item.get('pn', 'N/A')} ({len(normalize_freq_table(item))} pts)"
+                f"{item['name']} | {item.get('manufacturer', 'N/A')} | PN: {item.get('pn', 'N/A')} ({len(normalize_freq_table(item))} pts)"
                 for item in st.session_state.library
             ]
             sel_idx = st.sidebar.selectbox("Componente:", range(len(lib_labels)), format_func=lambda i: lib_labels[i])
@@ -1142,6 +1255,7 @@ def main():
         is_pas = is_passive_component(t_vals["type"], sel_tmpl)
         is_cbl = is_cable_rf(t_vals["type"])
         c_name = st.sidebar.text_input("Nombre:", value=sel_tmpl, key=f"gn_{sel_tmpl}")
+        c_mfg = st.sidebar.text_input("Fabricante:", value=t_vals.get("manufacturer", "N/A"), key=f"gmfg_{sel_tmpl}")
         c_pn = st.sidebar.text_input("PN:", value=t_vals["pn"], key=f"gpn_{sel_tmpl}")
         if is_cbl:
             c_len = float(st.sidebar.number_input("Longitud (m):", min_value=0.0, value=1.0, step=0.5, key=f"glen_{sel_tmpl}"))
@@ -1167,7 +1281,10 @@ def main():
             ft_row["il_db_per_m"] = c_il
 
         payload = {
-            "name": c_name.strip() or sel_tmpl, "pn": c_pn.strip() or "N/A", "type": t_vals["type"],
+            "name": c_name.strip() or sel_tmpl,
+            "manufacturer": c_mfg.strip() or "N/A",
+            "pn": c_pn.strip() or "N/A",
+            "type": t_vals["type"],
             "gain_db": c_gain, "nf_db": c_nf, "op1db_dbm": c_op1, "oip3_dbm": c_oip3, "oip2_dbm": c_oip2, "opmax_dbm": c_opmax,
             "freq_table": [ft_row],
         }
@@ -1229,7 +1346,7 @@ def main():
                 is_stg_cbl = is_cable_rf(stg["type"])
                 ft = normalize_freq_table(stg)
                 c1, c2, c3, c4 = st.columns([4, 1, 1, 1])
-                c1.markdown(f"**E{i + 1}: {stg['name']}** (`{stg.get('pn', 'N/A')}`) — {stg['type']} | **{len(ft)} punto(s)**")
+                c1.markdown(f"**E{i + 1}: {stg['name']}** (`{stg.get('manufacturer', 'N/A')}` | `{stg.get('pn', 'N/A')}`) — {stg['type']} | **{len(ft)} punto(s)**")
                 if i > 0 and c2.button("⬆️", key=f"up_{stg['id']}"):
                     st.session_state.stages[i], st.session_state.stages[i - 1] = st.session_state.stages[i - 1], st.session_state.stages[i]
                     st.session_state["chain_dirty"] = True
@@ -1449,72 +1566,10 @@ def main():
                     height=520,
                     legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
                 )
-                # fig_f = go.Figure()
-                # for stg_lbl in sel_stages:
-                #     sub = df_resp[df_resp["Etapa"] == stg_lbl]
-                #     for m_lbl in sel_metrics:
-                #         mode = "lines+markers+text" if show_markers else "lines+markers"
-                #         fig_f.add_trace(go.Scatter(
-                #             x=sub["Frecuencia [GHz]"],
-                #             y=sub[m_lbl],
-                #             mode=mode,
-                #             name=f"{m_lbl} — {stg_lbl}",
-                #             text=[f"{v:.2f}" for v in sub[m_lbl]] if show_markers else None,
-                #             textposition="top center",
-                #             marker=dict(size=9),
-                #             line=dict(width=2.5),
-                #         ))
-                #
-                # fig_f.update_layout(
-                #     title="Evolución en Frecuencia de la Cadena RF",
-                #     xaxis_title="Frecuencia (GHz)",
-                #     yaxis_title="Valor de la Métrica",
-                #     template="plotly_dark",
-                #     hovermode="x unified",
-                #     height=520,
-                #     legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
-                # )
+
                 st.plotly_chart(fig_f, use_container_width=True)
 
-                # # --- MEJORA 1: GRÁFICO DE SENSIBILIDAD ---
-                # st.markdown("---")
-                # st.subheader("🎯 Sensibilidad del Receptor vs. Frecuencia")
-                # df_sens = pd.DataFrame(sens_records)
-                # fig_sens = go.Figure()
-                # for stg_lbl in sel_stages:
-                #     sub_s = df_sens[df_sens["Etapa"] == stg_lbl]
-                #     mode = "lines+markers+text" if show_markers else "lines+markers"
-                #     fig_sens.add_trace(go.Scatter(
-                #         x=sub_s["Frecuencia [GHz]"],
-                #         y=sub_s["MDS (RF) [dBm]"],
-                #         mode=mode,
-                #         name=f"MDS (RF) — {stg_lbl}",
-                #         text=[f"{v:.1f}" for v in sub_s["MDS (RF) [dBm]"]] if show_markers else None,
-                #         textposition="top center",
-                #         marker=dict(size=9),
-                #         line=dict(width=2.5),
-                #     ))
-                #     fig_sens.add_trace(go.Scatter(
-                #         x=sub_s["Frecuencia [GHz]"],
-                #         y=sub_s["TSS (DLVA) [dBm]"],
-                #         mode=mode,
-                #         name=f"TSS (DLVA) — {stg_lbl}",
-                #         text=[f"{v:.1f}" for v in sub_s["TSS (DLVA) [dBm]"]] if show_markers else None,
-                #         textposition="bottom center",
-                #         marker=dict(size=8, symbol="diamond"),
-                #         line=dict(width=2.0, dash="dash"),
-                #     ))
-                # fig_sens.update_layout(
-                #     title=f"Sensibilidad del Receptor (B_RF={b_rf_mhz:,.1f} MHz | B_v={b_video_mhz:,.1f} MHz | SNR_min={snr_min_db:.1f} dB | T={temp_kelvin:.1f} K)",
-                #     xaxis_title="Frecuencia (GHz)",
-                #     yaxis_title="Sensibilidad (dBm)",
-                #     template="plotly_dark",
-                #     hovermode="x unified",
-                #     height=460,
-                #     legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
-                # )
-
-                # --- MEJORA 1: GRÁFICO DE SENSIBILIDAD ---
+                # --- GRÁFICO DE SENSIBILIDAD ---
                 st.markdown("---")
                 st.subheader("🎯 Sensibilidad del Receptor vs. Frecuencia")
                 df_sens = pd.DataFrame(sens_records)
@@ -1593,7 +1648,6 @@ def main():
                         use_container_width=True,
                     )
                 except Exception as e:
-                    #ec2.info("Para PNG instala `kaleido` (o usa 📷 del gráfico).")
                     ec2.error(f"Error PNG: {e}")
                 try:
                     png_sens = fig_sens.to_image(format="png", width=1200, height=550)
@@ -1625,6 +1679,8 @@ def main():
             loaded = json.loads(up_lib.getvalue().decode("utf-8"))
             if isinstance(loaded, list):
                 for it in loaded:
+                    if "manufacturer" not in it:
+                        it["manufacturer"] = "N/A"
                     if is_cable_rf(it.get("type", "")) and "length_m" not in it:
                         it["length_m"] = 1.0
                     it["freq_table"] = normalize_freq_table(it)
@@ -1637,16 +1693,17 @@ def main():
             sel_i = st.selectbox(
                 "Selecciona un componente para ver/editar su tabla de frecuencias:",
                 options=list(range(len(st.session_state.library))),
-                format_func=lambda idx: f"{st.session_state.library[idx]['name']} | PN: {st.session_state.library[idx].get('pn', 'N/A')} ({st.session_state.library[idx]['type']})",
+                format_func=lambda idx: f"{st.session_state.library[idx]['name']} | {st.session_state.library[idx].get('manufacturer', 'N/A')} | PN: {st.session_state.library[idx].get('pn', 'N/A')} ({st.session_state.library[idx]['type']})",
             )
             item = st.session_state.library[sel_i]
             ft = normalize_freq_table(item)
 
-            lc1, lc2, lc3 = st.columns(3)
+            lc1, lc2, lc3, lc4 = st.columns(4)
             e_name = lc1.text_input("Nombre:", value=item["name"], key=f"lib_n_{item['id']}")
-            e_pn = lc2.text_input("PN:", value=item.get("pn", "N/A"), key=f"lib_p_{item['id']}")
+            e_mfg = lc2.text_input("Fabricante:", value=item.get("manufacturer", "N/A"), key=f"lib_mfg_{item['id']}")
+            e_pn = lc3.text_input("PN:", value=item.get("pn", "N/A"), key=f"lib_p_{item['id']}")
             t_idx = COMPONENT_TYPES.index(item["type"]) if item["type"] in COMPONENT_TYPES else 0
-            e_type = lc3.selectbox("Tipo:", COMPONENT_TYPES, index=t_idx, key=f"lib_t_{item['id']}")
+            e_type = lc4.selectbox("Tipo:", COMPONENT_TYPES, index=t_idx, key=f"lib_t_{item['id']}")
 
             is_lib_cbl = is_cable_rf(e_type)
             if is_lib_cbl:
@@ -1694,6 +1751,7 @@ def main():
                 updated = {
                     **item,
                     "name": e_name.strip() or item["name"],
+                    "manufacturer": e_mfg.strip() or "N/A",
                     "pn": e_pn.strip() or "N/A",
                     "type": e_type,
                 }
