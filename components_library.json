@@ -9,78 +9,907 @@
     "op1db_dbm": 50.0,
     "oip3_dbm": 249.0,
     "oip2_dbm": 249.0,
-    "opmax_dbm": 249.0
-  },
-  {
-    "id": "lib_cable_rg142",
-    "name": "Cable Coaxial RG-142",
-    "pn": "RG-142",
-    "type": "Cable RF",
-    "gain_db": -2.5,
-    "nf_db": 2.5,
-    "op1db_dbm": 45.0,
-    "oip3_dbm": 249.0,
-    "oip2_dbm": 249.0,
-    "opmax_dbm": 249.0
+    "opmax_dbm": 249.0,
+    "freq_table": [
+      {
+        "freq_ghz": 2.0,
+        "gain_db": 0.0,
+        "nf_db": 0.0,
+        "op1db_dbm": 50.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      },
+      {
+        "freq_ghz": 4.0,
+        "gain_db": 0.0,
+        "nf_db": 0.0,
+        "op1db_dbm": 50.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      },
+      {
+        "freq_ghz": 6.0,
+        "gain_db": 1.0,
+        "nf_db": 0.0,
+        "op1db_dbm": 50.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      },
+      {
+        "freq_ghz": 8.0,
+        "gain_db": 1.0,
+        "nf_db": 0.0,
+        "op1db_dbm": 50.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      },
+      {
+        "freq_ghz": 10.0,
+        "gain_db": 1.0,
+        "nf_db": 0.0,
+        "op1db_dbm": 50.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      },
+      {
+        "freq_ghz": 12.0,
+        "gain_db": 1.0,
+        "nf_db": 0.0,
+        "op1db_dbm": 50.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      },
+      {
+        "freq_ghz": 14.0,
+        "gain_db": 1.0,
+        "nf_db": 0.0,
+        "op1db_dbm": 50.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      },
+      {
+        "freq_ghz": 16.0,
+        "gain_db": 1.0,
+        "nf_db": 0.0,
+        "op1db_dbm": 50.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      },
+      {
+        "freq_ghz": 18.0,
+        "gain_db": 1.0,
+        "nf_db": 0.0,
+        "op1db_dbm": 50.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      }
+    ],
+    "manufacturer": "Cobham"
   },
   {
     "id": "lib_lim_0218",
     "name": "Diodo Limitador",
-    "pn": "LM-0218",
+    "pn": "LD2006",
     "type": "Diodo Limitador",
     "gain_db": -1.0,
     "nf_db": 1.0,
     "op1db_dbm": 24.0,
     "oip3_dbm": 249.0,
     "oip2_dbm": 249.0,
-    "opmax_dbm": 15.0
-  },
-  {
-    "id": "lib_pin_ma4p",
-    "name": "Diodo PIN",
-    "pn": "MA4P7104F",
-    "type": "Diodo PIN",
-    "gain_db": -1.2,
-    "nf_db": 1.2,
-    "op1db_dbm": 33.0,
-    "oip3_dbm": 249.0,
-    "oip2_dbm": 249.0,
-    "opmax_dbm": 249.0
+    "opmax_dbm": 15.0,
+    "freq_table": [
+      {
+        "freq_ghz": 2.0,
+        "gain_db": -2.0,
+        "nf_db": 2.0,
+        "op1db_dbm": 13.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 16.0
+      },
+      {
+        "freq_ghz": 4.0,
+        "gain_db": -2.0,
+        "nf_db": 2.0,
+        "op1db_dbm": 13.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 16.0
+      },
+      {
+        "freq_ghz": 6.0,
+        "gain_db": -2.0,
+        "nf_db": 2.0,
+        "op1db_dbm": 13.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 16.0
+      },
+      {
+        "freq_ghz": 8.0,
+        "gain_db": -2.0,
+        "nf_db": 2.0,
+        "op1db_dbm": 13.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 16.0
+      },
+      {
+        "freq_ghz": 10.0,
+        "gain_db": -2.0,
+        "nf_db": 2.0,
+        "op1db_dbm": 13.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 16.0
+      },
+      {
+        "freq_ghz": 12.0,
+        "gain_db": -2.0,
+        "nf_db": 2.0,
+        "op1db_dbm": 13.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 16.0
+      },
+      {
+        "freq_ghz": 14.0,
+        "gain_db": -2.0,
+        "nf_db": 2.0,
+        "op1db_dbm": 13.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 16.0
+      },
+      {
+        "freq_ghz": 16.0,
+        "gain_db": -2.0,
+        "nf_db": 2.0,
+        "op1db_dbm": 13.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 16.0
+      },
+      {
+        "freq_ghz": 18.0,
+        "gain_db": -2.0,
+        "nf_db": 2.0,
+        "op1db_dbm": 13.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      }
+    ],
+    "manufacturer": "ADMIC"
   },
   {
     "id": "lib_lna_wla611",
-    "name": "LNA WLA611",
-    "pn": "WLA611",
+    "name": "LNA WLA613",
+    "pn": "WLA613",
     "type": "LNA",
     "gain_db": 20.0,
     "nf_db": 1.8,
     "op1db_dbm": 18.0,
     "oip3_dbm": 30.0,
     "oip2_dbm": 50.0,
-    "opmax_dbm": 20.0
-  },
-  {
-    "id": "lib_dpx_2000",
-    "name": "Diplexer Sub-Bandas",
-    "pn": "DPX-2000",
-    "type": "Diplexer",
-    "gain_db": -1.5,
-    "nf_db": 1.5,
-    "op1db_dbm": 40.0,
-    "oip3_dbm": 249.0,
-    "oip2_dbm": 249.0,
-    "opmax_dbm": 249.0
+    "opmax_dbm": 20.0,
+    "freq_table": [
+      {
+        "freq_ghz": 2.0,
+        "gain_db": 35.0,
+        "nf_db": 3.5,
+        "op1db_dbm": 14.0,
+        "oip3_dbm": 30.0,
+        "oip2_dbm": 50.0,
+        "opmax_dbm": 13.0
+      },
+      {
+        "freq_ghz": 4.0,
+        "gain_db": 35.0,
+        "nf_db": 3.5,
+        "op1db_dbm": 14.0,
+        "oip3_dbm": 30.0,
+        "oip2_dbm": 50.0,
+        "opmax_dbm": 13.0
+      },
+      {
+        "freq_ghz": 6.0,
+        "gain_db": 35.0,
+        "nf_db": 3.5,
+        "op1db_dbm": 14.0,
+        "oip3_dbm": 30.0,
+        "oip2_dbm": 50.0,
+        "opmax_dbm": 13.0
+      },
+      {
+        "freq_ghz": 8.0,
+        "gain_db": 35.0,
+        "nf_db": 3.5,
+        "op1db_dbm": 14.0,
+        "oip3_dbm": 30.0,
+        "oip2_dbm": 50.0,
+        "opmax_dbm": 13.0
+      },
+      {
+        "freq_ghz": 10.0,
+        "gain_db": 35.0,
+        "nf_db": 3.5,
+        "op1db_dbm": 14.0,
+        "oip3_dbm": 30.0,
+        "oip2_dbm": 50.0,
+        "opmax_dbm": 13.0
+      },
+      {
+        "freq_ghz": 12.0,
+        "gain_db": 35.0,
+        "nf_db": 3.5,
+        "op1db_dbm": 14.0,
+        "oip3_dbm": 30.0,
+        "oip2_dbm": 50.0,
+        "opmax_dbm": 13.0
+      },
+      {
+        "freq_ghz": 14.0,
+        "gain_db": 35.0,
+        "nf_db": 3.5,
+        "op1db_dbm": 14.0,
+        "oip3_dbm": 30.0,
+        "oip2_dbm": 50.0,
+        "opmax_dbm": 13.0
+      },
+      {
+        "freq_ghz": 16.0,
+        "gain_db": 35.0,
+        "nf_db": 3.5,
+        "op1db_dbm": 14.0,
+        "oip3_dbm": 30.0,
+        "oip2_dbm": 50.0,
+        "opmax_dbm": 13.0
+      },
+      {
+        "freq_ghz": 18.0,
+        "gain_db": 35.0,
+        "nf_db": 3.5,
+        "op1db_dbm": 14.0,
+        "oip3_dbm": 30.0,
+        "oip2_dbm": 50.0,
+        "opmax_dbm": 13.0
+      }
+    ],
+    "manufacturer": "ADMIC"
   },
   {
     "id": "lib_dc_hmc7044",
     "name": "Módulo Downconverter",
-    "pn": "HMC7044-DC",
+    "pn": "PRX-20-1G18G-850M-SFF-V2",
     "type": "Downconverter",
     "gain_db": 12.0,
     "nf_db": 6.5,
     "op1db_dbm": 7.0,
     "oip3_dbm": 17.0,
     "oip2_dbm": 37.0,
-    "opmax_dbm": 10.0
+    "opmax_dbm": 10.0,
+    "freq_table": [
+      {
+        "freq_ghz": 2.0,
+        "gain_db": -3.0,
+        "nf_db": 25.0,
+        "op1db_dbm": 3.0,
+        "oip3_dbm": 30.0,
+        "oip2_dbm": 37.0,
+        "opmax_dbm": 3.0
+      },
+      {
+        "freq_ghz": 3.0,
+        "gain_db": -3.0,
+        "nf_db": 25.0,
+        "op1db_dbm": 3.0,
+        "oip3_dbm": 30.0,
+        "oip2_dbm": 37.0,
+        "opmax_dbm": 3.0
+      },
+      {
+        "freq_ghz": 4.0,
+        "gain_db": -3.0,
+        "nf_db": 25.0,
+        "op1db_dbm": 3.0,
+        "oip3_dbm": 30.0,
+        "oip2_dbm": 37.0,
+        "opmax_dbm": 3.0
+      },
+      {
+        "freq_ghz": 6.0,
+        "gain_db": -6.0,
+        "nf_db": 33.0,
+        "op1db_dbm": 3.0,
+        "oip3_dbm": 30.0,
+        "oip2_dbm": 37.0,
+        "opmax_dbm": 3.0
+      },
+      {
+        "freq_ghz": 8.0,
+        "gain_db": -6.0,
+        "nf_db": 33.0,
+        "op1db_dbm": 3.0,
+        "oip3_dbm": 30.0,
+        "oip2_dbm": 37.0,
+        "opmax_dbm": 3.0
+      },
+      {
+        "freq_ghz": 10.0,
+        "gain_db": -6.0,
+        "nf_db": 33.0,
+        "op1db_dbm": 3.0,
+        "oip3_dbm": 30.0,
+        "oip2_dbm": 37.0,
+        "opmax_dbm": 3.0
+      },
+      {
+        "freq_ghz": 12.0,
+        "gain_db": -9.0,
+        "nf_db": 35.0,
+        "op1db_dbm": 3.0,
+        "oip3_dbm": 30.0,
+        "oip2_dbm": 37.0,
+        "opmax_dbm": 3.0
+      },
+      {
+        "freq_ghz": 14.0,
+        "gain_db": -9.0,
+        "nf_db": 35.0,
+        "op1db_dbm": 3.0,
+        "oip3_dbm": 30.0,
+        "oip2_dbm": 37.0,
+        "opmax_dbm": 3.0
+      },
+      {
+        "freq_ghz": 16.0,
+        "gain_db": -10.0,
+        "nf_db": 38.0,
+        "op1db_dbm": 3.0,
+        "oip3_dbm": 30.0,
+        "oip2_dbm": 37.0,
+        "opmax_dbm": 3.0
+      },
+      {
+        "freq_ghz": 18.0,
+        "gain_db": -10.0,
+        "nf_db": 38.0,
+        "op1db_dbm": 3.0,
+        "oip3_dbm": 30.0,
+        "oip2_dbm": 37.0,
+        "opmax_dbm": 3.0
+      }
+    ],
+    "manufacturer": "PMI"
+  },
+  {
+    "name": "IW2803",
+    "pn": "IW2803 - 7mt",
+    "type": "Cable RF",
+    "gain_db": -1.4,
+    "nf_db": 1.4,
+    "op1db_dbm": 45.0,
+    "oip3_dbm": 249.0,
+    "oip2_dbm": 249.0,
+    "opmax_dbm": 249.0,
+    "freq_table": [
+      {
+        "freq_ghz": 2.0,
+        "il_db_per_m": 0.21,
+        "gain_db": -1.47,
+        "nf_db": 1.47,
+        "op1db_dbm": 45.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      },
+      {
+        "freq_ghz": 4.0,
+        "il_db_per_m": 0.3,
+        "gain_db": -2.1,
+        "nf_db": 2.1,
+        "op1db_dbm": 45.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      },
+      {
+        "freq_ghz": 6.0,
+        "il_db_per_m": 0.37,
+        "gain_db": -2.59,
+        "nf_db": 2.59,
+        "op1db_dbm": 45.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      },
+      {
+        "freq_ghz": 8.0,
+        "il_db_per_m": 0.43,
+        "gain_db": -3.01,
+        "nf_db": 3.01,
+        "op1db_dbm": 45.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      },
+      {
+        "freq_ghz": 10.0,
+        "il_db_per_m": 0.48,
+        "gain_db": -3.36,
+        "nf_db": 3.36,
+        "op1db_dbm": 45.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      },
+      {
+        "freq_ghz": 12.0,
+        "il_db_per_m": 0.53,
+        "gain_db": -3.71,
+        "nf_db": 3.71,
+        "op1db_dbm": 45.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      },
+      {
+        "freq_ghz": 14.0,
+        "il_db_per_m": 0.57,
+        "gain_db": -3.99,
+        "nf_db": 3.99,
+        "op1db_dbm": 45.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      },
+      {
+        "freq_ghz": 16.0,
+        "il_db_per_m": 0.62,
+        "gain_db": -4.34,
+        "nf_db": 4.34,
+        "op1db_dbm": 45.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      },
+      {
+        "freq_ghz": 18.0,
+        "il_db_per_m": 0.66,
+        "gain_db": -4.62,
+        "nf_db": 4.62,
+        "op1db_dbm": 45.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      }
+    ],
+    "id": "lib_84847ad6",
+    "length_m": 7.0,
+    "manufacturer": "IW"
+  },
+  {
+    "name": "Conmutador SPDT",
+    "pn": "PE71S6392",
+    "type": "Switch SPDT",
+    "gain_db": -0.15,
+    "nf_db": 0.15,
+    "op1db_dbm": 50.0,
+    "oip3_dbm": 249.0,
+    "oip2_dbm": 249.0,
+    "opmax_dbm": 249.0,
+    "freq_table": [
+      {
+        "freq_ghz": 2.0,
+        "gain_db": -0.15,
+        "nf_db": 0.15,
+        "op1db_dbm": 50.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      },
+      {
+        "freq_ghz": 4.0,
+        "gain_db": -0.15,
+        "nf_db": 0.15,
+        "op1db_dbm": 50.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      },
+      {
+        "freq_ghz": 6.0,
+        "gain_db": -0.15,
+        "nf_db": 0.15,
+        "op1db_dbm": 50.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      },
+      {
+        "freq_ghz": 8.0,
+        "gain_db": -0.2,
+        "nf_db": 0.2,
+        "op1db_dbm": 50.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      },
+      {
+        "freq_ghz": 10.0,
+        "gain_db": -0.25,
+        "nf_db": 0.25,
+        "op1db_dbm": 50.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      },
+      {
+        "freq_ghz": 12.0,
+        "gain_db": -0.25,
+        "nf_db": 0.25,
+        "op1db_dbm": 50.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      },
+      {
+        "freq_ghz": 14.0,
+        "gain_db": -0.3,
+        "nf_db": 0.3,
+        "op1db_dbm": 50.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      },
+      {
+        "freq_ghz": 16.0,
+        "gain_db": -0.33,
+        "nf_db": 0.33,
+        "op1db_dbm": 50.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      },
+      {
+        "freq_ghz": 18.0,
+        "gain_db": -0.35,
+        "nf_db": 0.35,
+        "op1db_dbm": 50.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      }
+    ],
+    "id": "lib_c3d53303",
+    "manufacturer": "Pasternack"
+  },
+  {
+    "name": "HP2_18",
+    "pn": "HP2G-1780-CD-SFM",
+    "type": "Filtro",
+    "gain_db": -0.5,
+    "nf_db": 0.5,
+    "op1db_dbm": 35.0,
+    "oip3_dbm": 249.0,
+    "oip2_dbm": 249.0,
+    "opmax_dbm": 249.0,
+    "freq_table": [
+      {
+        "freq_ghz": 2.0,
+        "gain_db": -0.5,
+        "nf_db": 0.5,
+        "op1db_dbm": 35.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      },
+      {
+        "freq_ghz": 4.0,
+        "gain_db": -0.5,
+        "nf_db": 0.5,
+        "op1db_dbm": 35.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      },
+      {
+        "freq_ghz": 6.0,
+        "gain_db": -0.5,
+        "nf_db": 0.5,
+        "op1db_dbm": 35.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      },
+      {
+        "freq_ghz": 8.0,
+        "gain_db": -0.5,
+        "nf_db": 0.5,
+        "op1db_dbm": 35.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      },
+      {
+        "freq_ghz": 10.0,
+        "gain_db": -0.5,
+        "nf_db": 0.5,
+        "op1db_dbm": 35.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      },
+      {
+        "freq_ghz": 12.0,
+        "gain_db": -0.5,
+        "nf_db": 0.5,
+        "op1db_dbm": 35.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      },
+      {
+        "freq_ghz": 14.0,
+        "gain_db": -0.5,
+        "nf_db": 0.5,
+        "op1db_dbm": 35.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      },
+      {
+        "freq_ghz": 16.0,
+        "gain_db": -0.5,
+        "nf_db": 0.5,
+        "op1db_dbm": 35.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      },
+      {
+        "freq_ghz": 18.0,
+        "gain_db": -0.5,
+        "nf_db": 0.5,
+        "op1db_dbm": 35.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      }
+    ],
+    "id": "lib_33fe2852",
+    "manufacturer": "PMI"
+  },
+  {
+    "name": "IW2803",
+    "pn": "IW2803-14",
+    "type": "Cable RF",
+    "gain_db": -0.21,
+    "nf_db": 0.21,
+    "op1db_dbm": 45.0,
+    "oip3_dbm": 249.0,
+    "oip2_dbm": 249.0,
+    "opmax_dbm": 249.0,
+    "freq_table": [
+      {
+        "freq_ghz": 2.0,
+        "il_db_per_m": 0.21,
+        "gain_db": -2.94,
+        "nf_db": 2.94,
+        "op1db_dbm": 45.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      },
+      {
+        "freq_ghz": 4.0,
+        "il_db_per_m": 0.3,
+        "gain_db": -4.2,
+        "nf_db": 4.2,
+        "op1db_dbm": 45.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      },
+      {
+        "freq_ghz": 6.0,
+        "il_db_per_m": 0.37,
+        "gain_db": -5.18,
+        "nf_db": 5.18,
+        "op1db_dbm": 45.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      },
+      {
+        "freq_ghz": 8.0,
+        "il_db_per_m": 0.43,
+        "gain_db": -6.02,
+        "nf_db": 6.02,
+        "op1db_dbm": 45.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      },
+      {
+        "freq_ghz": 10.0,
+        "il_db_per_m": 0.48,
+        "gain_db": -6.72,
+        "nf_db": 6.72,
+        "op1db_dbm": 45.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      },
+      {
+        "freq_ghz": 12.0,
+        "il_db_per_m": 0.53,
+        "gain_db": -7.42,
+        "nf_db": 7.42,
+        "op1db_dbm": 45.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      },
+      {
+        "freq_ghz": 14.0,
+        "il_db_per_m": 0.57,
+        "gain_db": -7.98,
+        "nf_db": 7.98,
+        "op1db_dbm": 45.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      },
+      {
+        "freq_ghz": 16.0,
+        "il_db_per_m": 0.62,
+        "gain_db": -8.68,
+        "nf_db": 8.68,
+        "op1db_dbm": 45.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      },
+      {
+        "freq_ghz": 18.0,
+        "il_db_per_m": 0.66,
+        "gain_db": -9.24,
+        "nf_db": 9.24,
+        "op1db_dbm": 45.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      }
+    ],
+    "length_m": 14.0,
+    "id": "lib_b0bfc5ca",
+    "manufacturer": "IW"
+  },
+  {
+    "name": "Cable141",
+    "manufacturer": "Genérico",
+    "pn": "Cable141-SF",
+    "type": "Cable RF",
+    "gain_db": -1.2,
+    "nf_db": 1.2,
+    "op1db_dbm": 45.0,
+    "oip3_dbm": 249.0,
+    "oip2_dbm": 249.0,
+    "opmax_dbm": 249.0,
+    "freq_table": [
+      {
+        "freq_ghz": 2.0,
+        "il_db_per_m": 0.63,
+        "gain_db": -0.63,
+        "nf_db": 0.63,
+        "op1db_dbm": 45.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      },
+      {
+        "freq_ghz": 4.0,
+        "il_db_per_m": 0.94,
+        "gain_db": -0.94,
+        "nf_db": 0.94,
+        "op1db_dbm": 45.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      },
+      {
+        "freq_ghz": 6.0,
+        "il_db_per_m": 1.2,
+        "gain_db": -1.2,
+        "nf_db": 1.2,
+        "op1db_dbm": 45.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      },
+      {
+        "freq_ghz": 6.0,
+        "il_db_per_m": 1.2,
+        "gain_db": -1.2,
+        "nf_db": 1.2,
+        "op1db_dbm": 45.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      },
+      {
+        "freq_ghz": 8.0,
+        "il_db_per_m": 1.43,
+        "gain_db": -1.43,
+        "nf_db": 1.43,
+        "op1db_dbm": 45.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      },
+      {
+        "freq_ghz": 10.0,
+        "il_db_per_m": 1.64,
+        "gain_db": -1.64,
+        "nf_db": 1.64,
+        "op1db_dbm": 45.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      },
+      {
+        "freq_ghz": 12.0,
+        "il_db_per_m": 1.84,
+        "gain_db": -1.84,
+        "nf_db": 1.84,
+        "op1db_dbm": 45.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      },
+      {
+        "freq_ghz": 14.0,
+        "il_db_per_m": 2.03,
+        "gain_db": -2.03,
+        "nf_db": 2.03,
+        "op1db_dbm": 45.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      },
+      {
+        "freq_ghz": 16.0,
+        "il_db_per_m": 2.22,
+        "gain_db": -2.22,
+        "nf_db": 2.22,
+        "op1db_dbm": 45.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      },
+      {
+        "freq_ghz": 18.0,
+        "il_db_per_m": 2.39,
+        "gain_db": -2.39,
+        "nf_db": 2.39,
+        "op1db_dbm": 45.0,
+        "oip3_dbm": 249.0,
+        "oip2_dbm": 249.0,
+        "opmax_dbm": 249.0
+      }
+    ],
+    "length_m": 1.0,
+    "id": "lib_3fa7d775"
   }
 ]
