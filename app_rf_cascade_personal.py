@@ -1,9 +1,10 @@
 """
-Simulador Personal de Cascada de RF (FER) - Versión 3.4 (+ Fabricante + Símbolos SVG RF)
+Simulador Personal de Cascada de RF (FER) - Versión 3.5 (+ Fórmulas + Exportar Esquemático SVG + Salida RF)
 Autor: Jaime Huenuqueo Salazar
 URL: https://apprfcascadepersonal-nf6niultcavodwtpnr2u7v.streamlit.app/
 """
 
+import html as html_lib
 import io
 import json
 import os
@@ -19,7 +20,7 @@ from openpyxl.chart import LineChart, Reference
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 
 st.set_page_config(
-    page_title="Simulador FER Personal V3.4 - Respuesta en Frecuencia",
+    page_title="Simulador FER Personal V3.5 - Respuesta en Frecuencia",
     page_icon="📡",
     layout="wide",
 )
@@ -870,67 +871,54 @@ def frequency_selector_widget(label: str, key_prefix: str, avail_freqs: list, sy
     return float(new_f)
 
 
-def get_rf_symbol_svg(stype: str) -> str:
-    """Devuelve un símbolo vectorial SVG compacto de ingeniería RF según el tipo de componente."""
+def _get_rf_symbol_primitives(stype: str) -> str:
+    """Primitivas SVG internas (sin tag <svg>) para reutilizar tanto en HTML como en la exportación SVG."""
     t = (stype or "").lower()
     stroke = "#90CDF4"
     accent = "#F6AD55"
 
     if "antena" in t:
         return (
-            f'<svg width="64" height="36" viewBox="0 0 64 36" xmlns="http://www.w3.org/2000/svg">'
             f'<line x1="26" y1="32" x2="26" y2="12" stroke="{stroke}" stroke-width="2.2"/>'
             f'<polygon points="16,4 36,4 26,18" fill="none" stroke="{stroke}" stroke-width="2.2"/>'
             f'<line x1="26" y1="22" x2="58" y2="22" stroke="{stroke}" stroke-width="2"/>'
-            f'</svg>'
         )
     if "lna" in t or "amplificador" in t or "driver" in t:
         return (
-            f'<svg width="64" height="36" viewBox="0 0 64 36" xmlns="http://www.w3.org/2000/svg">'
             f'<line x1="4" y1="18" x2="18" y2="18" stroke="{stroke}" stroke-width="2"/>'
             f'<polygon points="18,4 18,32 48,18" fill="rgba(49,130,206,0.22)" stroke="{stroke}" stroke-width="2.2"/>'
             f'<line x1="48" y1="18" x2="60" y2="18" stroke="{stroke}" stroke-width="2"/>'
-            f'</svg>'
         )
     if "converter" in t:
         return (
-            f'<svg width="64" height="36" viewBox="0 0 64 36" xmlns="http://www.w3.org/2000/svg">'
             f'<line x1="4" y1="16" x2="19" y2="16" stroke="{stroke}" stroke-width="2"/>'
             f'<circle cx="32" cy="16" r="12" fill="rgba(49,130,206,0.18)" stroke="{stroke}" stroke-width="2.2"/>'
             f'<line x1="23.5" y1="7.5" x2="40.5" y2="24.5" stroke="{accent}" stroke-width="2"/>'
             f'<line x1="40.5" y1="7.5" x2="23.5" y2="24.5" stroke="{accent}" stroke-width="2"/>'
             f'<line x1="44" y1="16" x2="60" y2="16" stroke="{stroke}" stroke-width="2"/>'
             f'<line x1="32" y1="28" x2="32" y2="35" stroke="{accent}" stroke-width="1.8"/>'
-            f'</svg>'
         )
     if "cable" in t:
         return (
-            f'<svg width="64" height="36" viewBox="0 0 64 36" xmlns="http://www.w3.org/2000/svg">'
             f'<path d="M 4 18 C 16 6, 26 30, 32 18 C 38 6, 48 30, 60 18" fill="none" stroke="{stroke}" stroke-width="2.4"/>'
             f'<circle cx="6" cy="18" r="2.5" fill="{accent}"/>'
             f'<circle cx="58" cy="18" r="2.5" fill="{accent}"/>'
-            f'</svg>'
         )
     if "atenuador" in t:
         return (
-            f'<svg width="64" height="36" viewBox="0 0 64 36" xmlns="http://www.w3.org/2000/svg">'
             f'<polyline points="4,18 14,18 18,9 24,27 30,9 36,27 42,9 46,18 60,18" fill="none" stroke="{stroke}" stroke-width="2.2" stroke-linejoin="round"/>'
-            f'</svg>'
         )
     if "filtro" in t:
         return (
-            f'<svg width="64" height="36" viewBox="0 0 64 36" xmlns="http://www.w3.org/2000/svg">'
             f'<rect x="10" y="3" width="44" height="30" rx="3" fill="rgba(49,130,206,0.12)" stroke="{stroke}" stroke-width="1.8"/>'
             f'<path d="M 16 11 Q 24 6, 32 11 T 48 11" fill="none" stroke="{stroke}" stroke-width="1.8"/>'
             f'<path d="M 16 18 Q 24 13, 32 18 T 48 18" fill="none" stroke="{accent}" stroke-width="2.0"/>'
             f'<path d="M 16 25 Q 24 20, 32 25 T 48 25" fill="none" stroke="{stroke}" stroke-width="1.8"/>'
             f'<line x1="27" y1="7" x2="37" y2="14" stroke="#FC8181" stroke-width="1.8"/>'
             f'<line x1="27" y1="21" x2="37" y2="28" stroke="#FC8181" stroke-width="1.8"/>'
-            f'</svg>'
         )
     if "switch" in t or "spdt" in t or "sp3t" in t or "sp4t" in t:
         return (
-            f'<svg width="64" height="36" viewBox="0 0 64 36" xmlns="http://www.w3.org/2000/svg">'
             f'<line x1="4" y1="18" x2="18" y2="18" stroke="{stroke}" stroke-width="2"/>'
             f'<circle cx="20" cy="18" r="2.8" fill="{accent}"/>'
             f'<line x1="22" y1="17" x2="43" y2="9" stroke="{accent}" stroke-width="2.2"/>'
@@ -938,42 +926,127 @@ def get_rf_symbol_svg(stype: str) -> str:
             f'<circle cx="44" cy="27" r="2.5" fill="{stroke}"/>'
             f'<line x1="46" y1="9" x2="60" y2="9" stroke="{stroke}" stroke-width="1.8"/>'
             f'<line x1="46" y1="27" x2="60" y2="27" stroke="{stroke}" stroke-width="1.8"/>'
-            f'</svg>'
         )
     if "divisor" in t or "divider" in t or "plexer" in t:
         return (
-            f'<svg width="64" height="36" viewBox="0 0 64 36" xmlns="http://www.w3.org/2000/svg">'
             f'<line x1="4" y1="18" x2="22" y2="18" stroke="{stroke}" stroke-width="2.2"/>'
             f'<line x1="22" y1="18" x2="40" y2="8" stroke="{stroke}" stroke-width="2"/>'
             f'<line x1="22" y1="18" x2="40" y2="28" stroke="{stroke}" stroke-width="2"/>'
             f'<line x1="40" y1="8" x2="60" y2="8" stroke="{stroke}" stroke-width="2"/>'
             f'<line x1="40" y1="28" x2="60" y2="28" stroke="{stroke}" stroke-width="2"/>'
             f'<circle cx="22" cy="18" r="2.5" fill="{accent}"/>'
-            f'</svg>'
         )
     if "limitador" in t or "diodo pin" in t or "diodo" in t:
         return (
-            f'<svg width="64" height="36" viewBox="0 0 64 36" xmlns="http://www.w3.org/2000/svg">'
             f'<line x1="4" y1="18" x2="22" y2="18" stroke="{stroke}" stroke-width="2"/>'
             f'<polygon points="22,8 22,28 40,18" fill="rgba(246,173,85,0.22)" stroke="{accent}" stroke-width="2.2"/>'
             f'<line x1="40" y1="8" x2="40" y2="28" stroke="{accent}" stroke-width="2.4"/>'
             f'<line x1="40" y1="18" x2="60" y2="18" stroke="{stroke}" stroke-width="2"/>'
-            f'</svg>'
         )
     if "acoplador" in t:
         return (
-            f'<svg width="64" height="36" viewBox="0 0 64 36" xmlns="http://www.w3.org/2000/svg">'
             f'<line x1="4" y1="13" x2="60" y2="13" stroke="{stroke}" stroke-width="2.2"/>'
             f'<path d="M 12 29 L 22 20 L 42 20 L 52 29" fill="none" stroke="{accent}" stroke-width="2"/>'
-            f'</svg>'
         )
     return (
-        f'<svg width="64" height="36" viewBox="0 0 64 36" xmlns="http://www.w3.org/2000/svg">'
         f'<line x1="4" y1="18" x2="14" y2="18" stroke="{stroke}" stroke-width="2"/>'
         f'<rect x="14" y="6" width="36" height="24" rx="4" fill="rgba(49,130,206,0.18)" stroke="{stroke}" stroke-width="2"/>'
         f'<line x1="50" y1="18" x2="60" y2="18" stroke="{stroke}" stroke-width="2"/>'
-        f'</svg>'
     )
+
+
+def get_rf_symbol_svg(stype: str) -> str:
+    """Devuelve un símbolo vectorial SVG compacto de ingeniería RF según el tipo de componente."""
+    return (
+        '<svg width="64" height="36" viewBox="0 0 64 36" xmlns="http://www.w3.org/2000/svg">'
+        + _get_rf_symbol_primitives(stype)
+        + '</svg>'
+    )
+
+
+def build_schematic_svg(stages, summary, f_calc_ghz, b_rf_mhz, temp_kelvin) -> bytes:
+    """Genera un archivo vectorial SVG exportable con el esquemático completo de la cadena RF."""
+    is_saturated = summary.get("is_saturated", [False] * len(stages))
+    statuses = summary.get("interp_statuses", ["Constante"] * len(stages))
+    g_list = summary.get("g_list", [s["gain_db"] for s in stages])
+    nf_list = summary.get("nf_list", [s["nf_db"] for s in stages])
+
+    card_w = 172
+    card_h = 186
+    gap = 28
+    pad_x = 24
+    pad_y = 24
+    dest_w = 148
+    n = len(stages)
+    total_w = pad_x * 2 + n * (card_w + gap) + dest_w
+    total_h = pad_y * 2 + card_h + 26
+
+    parts = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{total_w}" height="{total_h}" viewBox="0 0 {total_w} {total_h}" '
+        f'style="font-family: Arial, Helvetica, sans-serif;">',
+        f'<rect x="0" y="0" width="{total_w}" height="{total_h}" rx="10" fill="#1A202C" stroke="#2D3748" stroke-width="1.5"/>',
+        f'<text x="{pad_x}" y="18" fill="#A0AEC0" font-size="11" font-weight="bold">'
+        f'Esquemático de Cadena RF  |  f = {f_calc_ghz:.3f} GHz  |  B_RF = {b_rf_mhz:,.1f} MHz  |  T = {temp_kelvin:.1f} K'
+        f'</text>',
+    ]
+
+    base_y = pad_y + 12
+    for i, s in enumerate(stages):
+        x = pad_x + i * (card_w + gap)
+        cx = x + card_w / 2
+        sat = is_saturated[i]
+        bg = "#4A1515" if sat else "#1A365D"
+        border = "#E53E3E" if sat else "#3182CE"
+        badge = "SATURADO" if sat else "Lineal"
+        bcolor = "#FEB2B2" if sat else "#9AE6B4"
+
+        st_status = statuses[i]
+        if st_status == "Interpolado":
+            ib_bg, ib_fg, ib_txt = "#744210", "#FAF089", "INTERPOLADO"
+        elif "Fuera de rango" in st_status:
+            ib_bg, ib_fg, ib_txt = "#742A2A", "#FEB2B2", "FUERA RANGO"
+        elif st_status == "Exacto":
+            ib_bg, ib_fg, ib_txt = "#22543D", "#C6F6D5", "Exacto"
+        else:
+            ib_bg, ib_fg, ib_txt = "#2D3748", "#CBD5E0", "Constante"
+
+        name_esc = html_lib.escape(str(s["name"]))[:22]
+        mfg_val = str(s.get("manufacturer", "")).strip()
+        mfg_esc = html_lib.escape(mfg_val)[:24] if mfg_val and mfg_val != "N/A" else ""
+        pn_esc = html_lib.escape(str(s.get("pn", "N/A")))[:22]
+        type_esc = html_lib.escape(str(s["type"]))[:22]
+
+        parts.append(f'<rect x="{x}" y="{base_y}" width="{card_w}" height="{card_h}" rx="8" fill="{bg}" stroke="{border}" stroke-width="2"/>')
+        parts.append(f'<text x="{cx}" y="{base_y + 16}" text-anchor="middle" fill="#A0AEC0" font-size="10" font-weight="bold">ETAPA {i + 1}</text>')
+        parts.append(f'<g transform="translate({cx - 32}, {base_y + 22})">{_get_rf_symbol_primitives(s["type"])}</g>')
+        parts.append(f'<text x="{cx}" y="{base_y + 74}" text-anchor="middle" fill="#FFFFFF" font-size="12" font-weight="bold">{name_esc}</text>')
+        if mfg_esc:
+            parts.append(f'<text x="{cx}" y="{base_y + 89}" text-anchor="middle" fill="#A0AEC0" font-size="9.5">{mfg_esc}</text>')
+        parts.append(f'<text x="{cx}" y="{base_y + 104}" text-anchor="middle" fill="#F6AD55" font-size="10" font-weight="bold">PN: {pn_esc}</text>')
+        parts.append(f'<rect x="{x + 12}" y="{base_y + 111}" width="{card_w - 24}" height="17" rx="4" fill="rgba(0,0,0,0.28)"/>')
+        parts.append(f'<text x="{cx}" y="{base_y + 123}" text-anchor="middle" fill="#CBD5E0" font-size="9.5">{type_esc}</text>')
+        parts.append(f'<text x="{cx}" y="{base_y + 142}" text-anchor="middle" fill="#90CDF4" font-size="10" font-family="monospace">G:{g_list[i]:+.2f}dB | NF:{nf_list[i]:.2f}dB</text>')
+        parts.append(f'<text x="{cx}" y="{base_y + 157}" text-anchor="middle" fill="{bcolor}" font-size="10" font-weight="bold">{badge}</text>')
+        parts.append(f'<rect x="{x + 28}" y="{base_y + 163}" width="{card_w - 56}" height="15" rx="4" fill="{ib_bg}"/>')
+        parts.append(f'<text x="{cx}" y="{base_y + 174}" text-anchor="middle" fill="{ib_fg}" font-size="8.5" font-weight="bold">{ib_txt}</text>')
+
+        # Flecha conectora
+        ax1 = x + card_w + 4
+        ay = base_y + card_h / 2
+        parts.append(f'<polygon points="{ax1},{ay - 7} {ax1 + 18},{ay} {ax1},{ay + 7}" fill="#63B3ED"/>')
+
+    # Bloque Salida RF
+    dx = pad_x + n * (card_w + gap)
+    dcx = dx + dest_w / 2
+    parts.append(f'<rect x="{dx}" y="{base_y + 38}" width="{dest_w}" height="96" rx="8" fill="#2D3748" stroke="#4A5568" stroke-width="1.5"/>')
+    parts.append(f'<text x="{dcx}" y="{base_y + 58}" text-anchor="middle" fill="#A0AEC0" font-size="10" font-weight="bold">DESTINO</text>')
+    parts.append(f'<text x="{dcx}" y="{base_y + 79}" text-anchor="middle" fill="#FFFFFF" font-size="13" font-weight="bold">Salida RF</text>')
+    parts.append(f'<text x="{dcx}" y="{base_y + 98}" text-anchor="middle" fill="#90CDF4" font-size="9.5">@{f_calc_ghz:.3f} GHz</text>')
+    parts.append(f'<text x="{dcx}" y="{base_y + 112}" text-anchor="middle" fill="#90CDF4" font-size="9.5">B: {b_rf_mhz:,.0f} MHz</text>')
+    parts.append(f'<text x="{dcx}" y="{base_y + 125}" text-anchor="middle" fill="#CBD5E0" font-size="9.5">T = {temp_kelvin:.1f} K</text>')
+
+    parts.append('</svg>')
+    return "\n".join(parts).encode("utf-8")
 
 
 def render_block_diagram(stages, summary, f_calc_ghz, b_rf_mhz, temp_kelvin):
@@ -1033,7 +1106,7 @@ def render_block_diagram(stages, summary, f_calc_ghz, b_rf_mhz, temp_kelvin):
         + '<div style="display:inline-block; vertical-align:top; background:#2D3748; border:1px solid #4A5568; '
         'border-radius:8px; padding:10px 14px; min-width:130px; text-align:center;">'
         '<div style="font-size:10px; color:#A0AEC0; font-weight:bold;">DESTINO</div>'
-        '<div style="font-size:13px; color:#FFFFFF; font-weight:bold; margin-top:3px;">🎯 Salida FER</div>'
+        '<div style="font-size:13px; color:#FFFFFF; font-weight:bold; margin-top:3px;">🎯 Salida RF</div>'
         f'<div style="font-size:10px; color:#90CDF4;">@{f_calc_ghz:.3f} GHz | B:{b_rf_mhz:,.0f} MHz</div>'
         f'<div style="font-size:10px; color:#CBD5E0;">T = {temp_kelvin:.1f} K</div>'
         '</div></div>'
@@ -1156,11 +1229,67 @@ def add_avg_annotation(fig: go.Figure, entries: list, freq_min: float, freq_max:
     )
 
 
+def render_formulas_tab():
+    st.subheader("📐 Fórmulas Utilizadas en los Cálculos de Cascada RF")
+    st.markdown("Resumen de las ecuaciones implementadas en `compute_cascade()`, `evaluate_component_at_freq()` y `normalize_freq_table()`.")
+
+    with st.expander("1. Ganancia Acumulada y Figura de Ruido (Fórmula de Friis)", expanded=True):
+        st.markdown("**Conversiones lineales:**")
+        st.latex(r"G_i = 10^{G_{i,\text{dB}}/10}, \qquad F_i = 10^{\text{NF}_{i,\text{dB}}/10}")
+        st.markdown("**Ganancia acumulada hasta la etapa $n$:**")
+        st.latex(r"G_{\text{acum},n} = \prod_{i=1}^{n} G_i, \qquad G_{\text{acum},n\text{ [dB]}} = 10\log_{10}(G_{\text{acum},n})")
+        st.markdown("**Factor de ruido acumulado (Friis):**")
+        st.latex(r"F_{\text{acum},n} = F_1 + \sum_{i=2}^{n} \frac{F_i - 1}{\prod_{k=1}^{i-1} G_k}, \qquad \text{NF}_{\text{acum},n\text{ [dB]}} = 10\log_{10}(F_{\text{acum},n})")
+        st.markdown("Para **componentes pasivos** (cables, atenuadores, filtros, switches, divisores, limitadores, etc.), se impone pérdida no positiva ($G_{i,\text{dB}} \le 0$) y $\text{NF}_{i,\text{dB}} = |G_{i,\text{dB}}|$.")
+
+    with st.expander("2. Cable RF (Pérdida por Longitud)", expanded=False):
+        st.latex(r"L_{\text{total [dB]}} = \text{IL}_{\text{dB/m}}(f) \cdot L_{\text{m}}")
+        st.latex(r"G_{i,\text{dB}} = -L_{\text{total [dB]}}, \qquad \text{NF}_{i,\text{dB}} = L_{\text{total [dB]}}")
+
+    with st.expander("3. Linealidad en Cascada (IP1dB, IIP3, IIP2 y sus equivalentes de salida)", expanded=False):
+        st.markdown("A partir de los parámetros de salida de cada etapa (en dBm), se obtienen sus equivalentes de entrada y se convierten a miliwatts ($P_{\text{mW}} = 10^{P_{\text{dBm}}/10}$):")
+        st.latex(r"\text{IP1dB}_i = \text{OP1dB}_i - G_{i,\text{dB}}, \qquad \text{IIP3}_i = \text{OIP3}_i - G_{i,\text{dB}}, \qquad \text{IIP2}_i = \text{OIP2}_i - G_{i,\text{dB}}")
+        st.markdown("Cascada hasta la etapa $n$ (con $G_{\text{prev},i} = \prod_{k=1}^{i-1} G_k$, y $G_{\text{prev},1}=1$):")
+        st.latex(r"\frac{1}{\text{IP1dB}_{\text{acum},n}} = \sum_{i=1}^{n} \frac{G_{\text{prev},i}}{\text{IP1dB}_i}")
+        st.latex(r"\frac{1}{\text{IIP3}_{\text{acum},n}} = \sum_{i=1}^{n} \frac{G_{\text{prev},i}}{\text{IIP3}_i}")
+        st.latex(r"\frac{1}{\text{IIP2}_{\text{acum},n}} = \sum_{i=1}^{n} \frac{G_{\text{prev},i}^{2}}{\text{IIP2}_i}")
+        st.markdown("Equivalentes referidos a la salida:")
+        st.latex(r"\text{OP1dB}_{\text{acum},n} = \text{IP1dB}_{\text{acum},n} + G_{\text{acum},n}, \qquad \text{OIP3}_{\text{acum},n} = \text{IIP3}_{\text{acum},n} + G_{\text{acum},n}, \qquad \text{OIP2}_{\text{acum},n} = \text{IIP2}_{\text{acum},n} + G_{\text{acum},n}")
+
+    with st.expander("4. Piso de Ruido, Señal Real (Saturación), SNR y PMaxLimited", expanded=False):
+        st.markdown("Densidad espectral de ruido térmico ($k_B = 1.380649 \times 10^{-23}\ \text{J/K}$):")
+        st.latex(r"(k_B T)_{\text{dBm/MHz}} = 10\log_{10}(k_B \cdot T \cdot 10^3) + 60")
+        st.markdown("Piso de ruido y señal lineal a la salida de la etapa $n$:")
+        st.latex(r"P_{\text{noise},n} = (k_B T)_{\text{dBm/MHz}} + 10\log_{10}(B_{\text{RF [MHz]}}) + \text{NF}_{\text{acum},n} + G_{\text{acum},n}")
+        st.latex(r"P_{\text{sig,lineal},n} = P_{\text{in}} + G_{\text{acum},n}, \qquad \text{SNR}_{\text{lineal},n} = P_{\text{sig,lineal},n} - P_{\text{noise},n}")
+        st.markdown("Modelo de saturación por etapa:")
+        st.latex(r"P_{\text{techo},i} = \begin{cases} \min(\text{OP1dB}_i, \text{OPmax}_i) & \text{si } \text{OPmax}_i < 200\ \text{dBm} \\ \text{OP1dB}_i & \text{en caso contrario} \end{cases}")
+        st.latex(r"P_{\text{sig,real},i} = \min(P_{\text{sig,real},i-1} + G_{i,\text{dB}},\ P_{\text{techo},i}), \qquad \text{SNR}_{\text{real},i} = P_{\text{sig,real},i} - P_{\text{noise},i}")
+
+    with st.expander("5. Sensibilidad (MDS, TSS), SFDR e IDR", expanded=False):
+        st.markdown("**MDS (Minimum Detectable Signal — Canal RF):**")
+        st.latex(r"\text{MDS}_n = (k_B T)_{\text{dBm/MHz}} + 10\log_{10}(B_{\text{RF [MHz]}}) + \text{NF}_{\text{acum},n} + \text{SNR}_{\min}")
+        st.markdown("**TSS (Tangential Signal Sensitivity — DLVA / Detector de Video):**")
+        st.latex(r"\text{TSS}_n = (k_B T)_{\text{dBm/MHz}} + \text{NF}_{\text{acum},n} + 10\log_{10}\!\left(2.5\,B_v + 4\sqrt{2\,B_{\text{RF}}\,B_v - B_v^2}\right)")
+        st.markdown("**SFDR e IDR globales:**")
+        st.latex(r"\text{SFDR} = \frac{2}{3}\left(\text{IIP3}_{\text{total}} - \left[(k_B T)_{\text{dBm/MHz}} + 10\log_{10}(B_{\text{RF}}) + \text{NF}_{\text{total}}\right]\right)")
+        st.latex(r"\text{IDR} = \text{IP1dB}_{\text{total}} - \text{MDS}_{\text{RF}}")
+
+    with st.expander("6. Interpolación en Frecuencia (sin extrapolación)", expanded=False):
+        st.markdown(
+            "Para cada componente con tabla de $m$ puntos ordenados por frecuencia $f_1 < f_2 < \dots < f_m$:\n"
+            "- Si $m = 1$: se usa ese punto como **Constante**.\n"
+            "- Si $|f - f_k| \le 10^{-4}\ \text{GHz}$: se usa el punto **Exacto**.\n"
+            "- Si $f_1 < f < f_m$: **Interpolación lineal** entre los dos puntos adyacentes (`np.interp`).\n"
+            "- Si $f < f_1$ o $f > f_m$: **sin extrapolación**, se mantiene el valor del borde más cercano y se marca como *Fuera de rango*."
+        )
+
+
 def main():
     init_session_state()
 
-    st.title("📡 Simulador Personal de Cascada de RF (FER) v3.4")
-    st.caption("Parámetros dependientes de la frecuencia + Fabricante + Símbolos SVG RF | **Jaime Huenuqueo Salazar**")
+    st.title("📡 Simulador Personal de Cascada de RF (FER) v3.5")
+    st.caption("Parámetros dependientes de la frecuencia + Fabricante + Símbolos SVG RF + Fórmulas | **Jaime Huenuqueo Salazar**")
 
     # --- BARRA LATERAL ---
     st.sidebar.header("💾 Guardar / Cargar Cadena")
@@ -1312,10 +1441,11 @@ def main():
     avail_freqs = collect_chain_frequencies(st.session_state.stages)
 
     # --- PESTAÑAS PRINCIPALES ---
-    tab_sim, tab_fresp, tab_lib = st.tabs([
+    tab_sim, tab_fresp, tab_lib, tab_form = st.tabs([
         "📡 Simulador de Cascada",
         "📈 Respuesta en Frecuencia",
         "📚 Biblioteca de Componentes (Tablas por Frecuencia)",
+        "📐 Fórmulas y Referencia",
     ])
 
     # ==========================================================
@@ -1339,6 +1469,12 @@ def main():
             if oor:
                 st.warning(f"⚠️ **Sin extrapolación:** Las siguientes etapas están fuera de su rango de frecuencia en **{f_diag:.3f} GHz**: {', '.join(oor)}. Se usa el valor de borde más cercano.")
             render_block_diagram(st.session_state.stages, sum_diag, f_diag, b_rf_mhz, temp_kelvin)
+            st.download_button(
+                "🖼️ Exportar Esquemático de Cadena RF (SVG)",
+                data=build_schematic_svg(st.session_state.stages, sum_diag, f_diag, b_rf_mhz, temp_kelvin),
+                file_name=f"esquematico_cadena_rf_{f_diag:.3f}GHz.svg",
+                mime="image/svg+xml",
+            )
 
         with st.expander("🔀 Reordenar, eliminar o editar tabla de frecuencias de las etapas en la cadena"):
             for i in range(len(st.session_state.stages)):
@@ -1811,6 +1947,12 @@ def main():
                     st.rerun()
                 except Exception as e:
                     st.error(f"Error al importar archivo: {e}")
+
+    # ==========================================================
+    # PESTAÑA 4: FÓRMULAS Y REFERENCIA
+    # ==========================================================
+    with tab_form:
+        render_formulas_tab()
 
 
 if __name__ == "__main__":
